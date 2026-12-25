@@ -83,6 +83,13 @@ window.AURA3_CONFIG = {
      mede tokens no servidor e converte em créditos com margem.           */
   backend: {
     api_base: "", // PREENCHER:URL do backend quando existir (ex.: https://api.aura3.com.br)
-    ligado: false, // enquanto false, a área do cliente roda em modo DEMONSTRAÇÃO
+    ligado: true, // núcleo (gerar+aprovar) ligado no Supabase
+  },
+
+  /* ---- SUPABASE (núcleo do sistema) ---- */
+  supabase: {
+    url: "https://mibjtydtdnlsshkjbjom.supabase.co",
+    anon: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1pYmp0eWR0ZG5sc3Noa2piam9tIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3MTMyODEsImV4cCI6MjA5NzI4OTI4MX0.gUaNwbpdm-vwPul3mtUUzDw6ee1uV3O6LohHkMXZD7s",
+    bucket: "ac-artes",
   },
 };
