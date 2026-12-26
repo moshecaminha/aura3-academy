@@ -1,6 +1,7 @@
 /* aura3academy — área do cliente (NÚCLEO REAL, ligado ao Supabase)
-   Login/onboarding/geração/aprovação/créditos persistidos.
-   Geração: Edge Function ac-generate (modo teste agora; IA quando a chave for plugada).
+   Foto-primeiro: banco de imagens do cliente + tratamento + compositor de anúncio.
+   Login/onboarding/marca/catálogo/geração/aprovação/agenda/créditos persistidos.
+   Geração: Edge Function ac-generate (teste agora; IA quando a chave for plugada).
    Publicação automática entra depois (Meta/TikTok). */
 (function(){
   "use strict";
@@ -13,6 +14,10 @@
 
   function logo(dark){return '<span class="logo '+(dark?"on-dark":"")+'"><img class="wm" src="logo-aura3-'+(dark?"light":"navy")+'.png" alt="aura3" width="86" height="26"><span class="tag">academy</span></span>';}
   function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c];});}
+  function ic(n){return window.icon?window.icon(n):"";}
+  function loadImg(url){return new Promise(function(res){ if(!url)return res(null); var im=new Image(); if(/^https?:/.test(url))im.crossOrigin="anonymous"; im.onload=function(){res(im);}; im.onerror=function(){res(null);}; im.src=url; });}
+  function iniciais(s){var p=String(s||"").trim().split(/\s+/).filter(Boolean); if(!p.length)return "A"; if(p.length===1)return p[0].slice(0,2).toUpperCase(); return (p[0][0]+p[1][0]).toUpperCase();}
+  function uuid(){return (window.crypto&&crypto.randomUUID)?crypto.randomUUID():(""+Date.now()+Math.round(Math.random()*1e9));}
 
   if(!SB){ app.innerHTML='<div class="wrap" style="padding:40px"><div class="card">Não foi possível iniciar o sistema (Supabase). Recarregue a página.</div></div>'; return; }
 
@@ -36,10 +41,11 @@
     await loadClient();
     if(!ST.client) return renderAuth();
     if(!ST.client.onboard_done) return renderOnboarding();
+    if(!ST.client.brand_pronto) return renderBrand();
     render();
   }
 
-  /* ---------- AUTH screen ---------- */
+  /* ---------- AUTH ---------- */
   function renderAuth(){
     var mode="login";
     function paint(){
@@ -75,12 +81,11 @@
         var emp=($("#a-emp")&&$("#a-emp").value||"").trim();
         var r=await SB.auth.signUp({email:email,password:pw});
         if(r.error){ fail(r.error.message); return; }
-        if(!r.data.session){ // precisa confirmar e-mail → tenta login direto
+        if(!r.data.session){
           var li=await SB.auth.signInWithPassword({email:email,password:pw});
           if(li.error){ msg.innerHTML='<div class="ok-msg">Conta criada! Confirme pelo e-mail enviado e depois entre.</div>'; reset(); return; }
         }
         try{ await loadClient(); if(ST.client&&emp){ await SB.from('ac_clients').update({nome_empresa:emp}).eq('id',ST.client.id); } }catch(e){}
-        // onAuthStateChange chama boot()
       } else {
         var l=await SB.auth.signInWithPassword({email:email,password:pw});
         if(l.error){ fail("E-mail ou senha incorretos."); return; }
@@ -91,7 +96,7 @@
     paint();
   }
 
-  /* ---------- ONBOARDING ---------- */
+  /* ---------- ONBOARDING (memória) ---------- */
   var STEPS=[
     {t:"Sua empresa",f:[["nome_empresa","Nome da empresa","text"],["segmento","Segmento","text"],["cidade","Cidade","text"],["site","Site / Instagram","text"]]},
     {t:"Produtos e oferta",f:[["produtos","Principais produtos/serviços","area"],["oferta","Oferta principal (carro-chefe)","area"],["preco","Preços confirmados (ou 'a confirmar')","area"],["garantia","Garantia possível","text"]]},
@@ -104,13 +109,13 @@
     obData=Object.assign({}, ST.client.memoria||{}, {nome_empresa:ST.client.nome_empresa||"", segmento:ST.client.segmento||"", cidade:ST.client.cidade||""}, obData);
     var i=obStep, st=STEPS[i];
     app.innerHTML=
-    '<div class="demo-banner"><span class="demo-tag"><svg viewBox="0 0 24 24"><path d="M5 14s1-.8 3.5-.8S12 15 14.5 15 18 14 18 14V4s-1 .8-3.5.8S11 3 8.5 3 5 4 5 4z"/><path d="M5 21V4"/></svg></span> &nbsp;Isto monta a <b>memória da sua empresa</b> — a IA usa pra gerar todo o conteúdo.</div>'+
+    '<div class="demo-banner"><span class="demo-tag">'+ic("bot")+'</span> &nbsp;Isto monta a <b>memória da sua empresa</b> — a IA usa pra gerar todo o conteúdo.</div>'+
     '<div class="wrap" style="max-width:720px;padding-top:30px;padding-bottom:60px">'+
       '<div class="row" style="justify-content:space-between;margin-bottom:18px">'+logo(false)+'<span class="chip">Passo '+(i+1)+' de '+STEPS.length+'</span></div>'+
       '<div style="height:6px;background:var(--line);border-radius:999px;overflow:hidden;margin-bottom:24px"><div style="height:100%;width:'+((i+1)/STEPS.length*100)+'%;background:var(--cyan)"></div></div>'+
       '<div class="card"><div class="eyebrow">Memória da empresa</div><h2 class="h-md" style="margin:8px 0 16px">'+st.t+'</h2>'+
         st.f.map(function(f){var v=esc(obData[f[0]]||"");return '<label class="field"><span>'+f[1]+'</span>'+(f[2]==="area"?'<textarea class="inp" data-f="'+f[0]+'">'+v+'</textarea>':'<input class="inp" data-f="'+f[0]+'" value="'+v+'">')+'</label>';}).join("")+
-        '<div class="row" style="justify-content:space-between;margin-top:14px">'+(i>0?'<button class="btn ghost" id="ob-back">← Voltar</button>':'<span></span>')+'<button class="btn primary" id="ob-next">'+(i<STEPS.length-1?"Continuar →":"Concluir e gerar memória")+'</button></div>'+
+        '<div class="row" style="justify-content:space-between;margin-top:14px">'+(i>0?'<button class="btn ghost" id="ob-back">← Voltar</button>':'<span></span>')+'<button class="btn primary" id="ob-next">'+(i<STEPS.length-1?"Continuar →":"Continuar para a marca →")+'</button></div>'+
       '</div></div>';
     function grab(){app.querySelectorAll("[data-f]").forEach(function(el){obData[el.dataset.f]=el.value;});}
     if($("#ob-back"))$("#ob-back").onclick=function(){grab();obStep--;renderOnboarding();};
@@ -122,40 +127,124 @@
         nome_empresa:obData.nome_empresa||ST.client.nome_empresa, segmento:obData.segmento||null, cidade:obData.cidade||null,
         memoria:obData, onboard_done:true
       }).eq('id',ST.client.id);
-      await loadClient(); render();
+      await loadClient(); renderBrand();
     };
   }
 
+  /* ---------- MARCA / LOGO ---------- */
+  function renderBrand(){
+    var modo="menu"; // menu | tem | gerar
+    var brief={texto:ST.client.nome_empresa||"", estilo:"Moderno", cor:ST.client.brand_color||"#00BBFE"};
+    var logoDataURL=null, logoKind=null, uploadFile=null;
+    function shell(inner){
+      app.innerHTML=
+      '<div class="demo-banner"><span class="demo-tag">'+ic("palette")+'</span> &nbsp;A <b>marca</b> é a base de tudo: a sua logo entra em cada arte que a agência criar.</div>'+
+      '<div class="wrap" style="max-width:720px;padding-top:30px;padding-bottom:60px">'+
+        '<div class="row" style="justify-content:space-between;margin-bottom:18px">'+logo(false)+'<span class="chip">Marca</span></div>'+inner+'</div>';
+    }
+    function preview(){ return '<div style="background:linear-gradient(135deg,#0a4f94,#012F63);border-radius:14px;padding:26px;text-align:center;min-height:120px;display:flex;align-items:center;justify-content:center">'+(logoDataURL?'<img src="'+logoDataURL+'" style="max-height:80px;max-width:80%">':'<span style="color:#9fd9f3;font-size:13px">A prévia da logo aparece aqui</span>')+'</div>'; }
+    function menu(){
+      shell('<div class="card"><div class="eyebrow">Identidade</div><h2 class="h-md" style="margin:8px 0 6px">Vamos definir a sua logo</h2><p class="muted" style="font-size:14px;margin-bottom:16px">Ela vira a base das artes. Você pode enviar a sua ou a gente cria uma pra você agora.</p>'+
+        '<div class="grid g2">'+
+          '<button class="card pad-sm" id="b-tem" style="text-align:left;cursor:pointer;border:1px solid var(--line)"><div class="eyebrow">'+ic("check")+' Já tenho logo</div><div style="font-weight:700;margin-top:6px">Enviar minha logo</div><div class="muted" style="font-size:13px;margin-top:2px">PNG ou JPG. Usamos ela em tudo.</div></button>'+
+          '<button class="card pad-sm" id="b-ger" style="text-align:left;cursor:pointer;border:1px solid var(--line)"><div class="eyebrow">'+ic("pen")+' Não tenho</div><div style="font-weight:700;margin-top:6px">Criar minha logo</div><div class="muted" style="font-size:13px;margin-top:2px">Responda um briefe rápido e a gente gera.</div></button>'+
+        '</div></div>');
+      $("#b-tem").onclick=function(){modo="tem";tem();};
+      $("#b-ger").onclick=function(){modo="gerar";gerar();};
+    }
+    function tem(){
+      shell('<div class="card"><div class="eyebrow">Enviar logo</div><h2 class="h-md" style="margin:8px 0 10px">Sua logo</h2>'+
+        '<input type="file" id="lf" accept="image/*" class="inp">'+
+        '<div id="lprev" style="margin-top:14px">'+preview()+'</div>'+
+        '<label class="field" style="margin-top:12px"><span>Cor principal da marca</span><input type="color" id="lc" value="'+brief.cor+'" style="width:60px;height:40px;border:none;background:none"></label>'+
+        '<div id="bmsg"></div>'+
+        '<div class="row" style="justify-content:space-between;margin-top:14px"><button class="btn ghost" id="bk">← Voltar</button><button class="btn primary" id="sv" disabled>Usar esta logo</button></div></div>');
+      $("#bk").onclick=menu;
+      $("#lc").oninput=function(){brief.cor=$("#lc").value;};
+      $("#lf").onchange=function(e){ var f=e.target.files[0]; if(!f)return; uploadFile=f; logoKind="upload"; var u=URL.createObjectURL(f); logoDataURL=u; $("#lprev").innerHTML='<div style="background:#fff;border:1px solid var(--line);border-radius:14px;padding:26px;text-align:center"><img src="'+u+'" style="max-height:90px;max-width:80%"></div>'; $("#sv").disabled=false; };
+      $("#sv").onclick=salvar;
+    }
+    function gerar(){
+      var estilos=["Moderno","Clássico","Divertido","Elegante"];
+      shell('<div class="card"><div class="eyebrow">Briefe da logo</div><h2 class="h-md" style="margin:8px 0 10px">Criar sua logo</h2>'+
+        '<label class="field"><span>Texto da marca</span><input class="inp" id="gt" value="'+esc(brief.texto)+'"></label>'+
+        '<label class="field"><span>Estilo</span><div class="row" id="gest" style="flex-wrap:wrap;gap:8px">'+estilos.map(function(s){return '<button class="chip'+(brief.estilo===s?" cyan":"")+'" data-est="'+s+'" style="cursor:pointer">'+s+'</button>';}).join("")+'</div></label>'+
+        '<label class="field"><span>Cor principal</span><input type="color" id="gc" value="'+brief.cor+'" style="width:60px;height:40px;border:none;background:none"></label>'+
+        '<div class="row" style="margin:6px 0 10px"><button class="btn ghost sm" id="gg">Gerar prévia</button></div>'+
+        '<div id="gprev">'+preview()+'</div>'+
+        '<div class="row" style="justify-content:space-between;margin-top:14px"><button class="btn ghost" id="bk">← Voltar</button><button class="btn primary" id="sv" disabled>Usar esta logo</button></div></div>');
+      $("#bk").onclick=menu;
+      $("#gc").oninput=function(){brief.cor=$("#gc").value;};
+      $("#gt").oninput=function(){brief.texto=$("#gt").value;};
+      app.querySelectorAll("[data-est]").forEach(function(b){b.onclick=function(){brief.estilo=b.dataset.est;gerar();};});
+      $("#gg").onclick=function(){ var cv=genLogo(brief.texto||ST.client.nome_empresa||"Marca", brief.estilo, brief.cor); logoDataURL=cv.toDataURL("image/png"); logoKind="gerada"; uploadFile=null; $("#gprev").innerHTML='<div style="background:linear-gradient(135deg,#0a4f94,#012F63);border-radius:14px;padding:26px;text-align:center"><img src="'+logoDataURL+'" style="max-height:90px;max-width:80%"></div>'; $("#sv").disabled=false; };
+      $("#sv").onclick=salvar;
+    }
+    async function salvar(){
+      var btn=$("#sv"); btn.disabled=true; btn.textContent="Salvando...";
+      try{
+        var blob, path=ST.client.id+"/brand/logo-"+Date.now()+".png";
+        if(uploadFile){ blob=uploadFile; path=ST.client.id+"/brand/logo-"+Date.now()+"."+((uploadFile.type||"").indexOf("png")>=0?"png":"jpg"); }
+        else { var cv=genLogo(brief.texto||ST.client.nome_empresa||"Marca", brief.estilo, brief.cor); blob=await new Promise(function(r){cv.toBlob(r,"image/png");}); }
+        var up=await SB.storage.from(C.supabase.bucket).upload(path, blob, {upsert:true, contentType:(uploadFile&&uploadFile.type)||"image/png"});
+        var url=up.error?null:SB.storage.from(C.supabase.bucket).getPublicUrl(path).data.publicUrl;
+        var mem=Object.assign({}, ST.client.memoria||{}, {logo_kind:logoKind||"gerada"});
+        await SB.from('ac_clients').update({logo_url:url, brand_color:brief.cor, brand_pronto:true, memoria:mem}).eq('id',ST.client.id);
+        await loadClient(); render();
+      }catch(e){ btn.disabled=false; btn.textContent="Usar esta logo"; alert("Não consegui salvar a logo: "+(e.message||e)); }
+    }
+    menu();
+  }
+
+  // wordmark no canvas (versão clara: texto branco + selo na cor da marca) — base para fundo escuro
+  function genLogo(texto, estilo, cor){
+    var W=1000,H=280, cv=document.createElement("canvas"); cv.width=W; cv.height=H;
+    var x=cv.getContext("2d");
+    var serif = estilo==="Clássico"; var round = estilo==="Divertido"; var light = estilo==="Elegante";
+    // selo
+    var bs=190, bx=10, by=(H-bs)/2;
+    x.fillStyle=cor; roundRect(x,bx,by,bs,bs, round?bs/2:40); x.fill();
+    x.fillStyle="#ffffff"; x.textBaseline="middle"; x.textAlign="center";
+    x.font="800 92px Outfit, sans-serif"; x.fillText(iniciais(texto), bx+bs/2, by+bs/2+4);
+    // texto
+    x.textAlign="left"; x.fillStyle="#ffffff";
+    var fam = serif? "Georgia, serif" : "Outfit, sans-serif";
+    var weight = light? "300" : (serif? "700":"800");
+    var size=120, tx=bx+bs+40, maxw=W-tx-30;
+    do{ x.font=weight+" "+size+"px "+fam; size-=4; }while(x.measureText(texto).width>maxw && size>36);
+    x.fillText(texto, tx, H/2+2);
+    return cv;
+  }
+
   /* ---------- SHELL ---------- */
-  var NAV=[["comando","compass","Comando da agência"],["demandas","board","Conteúdos & aprovação"],["creditos","zap","Créditos"],["config","gear","Configurações"]];
+  var NAV=[["comando","compass","Comando da agência"],["demandas","board","Conteúdos & aprovação"],["agenda","calendar","Agenda"],["midia","palette","Fotos & catálogo"],["creditos","zap","Créditos"],["config","gear","Configurações"]];
   function render(){
     var cota=(ST.plano&&ST.plano.creditos_mes)||1500, usados=ST.client.creditos_usados||0, pct=Math.min(100,Math.round(usados/cota*100));
     var emp=ST.client.nome_empresa||"Sua empresa";
     app.innerHTML=
-    '<div class="demo-banner"><span class="demo-tag"><svg viewBox="0 0 24 24"><path d="M5 14s1-.8 3.5-.8S12 15 14.5 15 18 14 18 14V4s-1 .8-3.5.8S11 3 8.5 3 5 4 5 4z"/><path d="M5 21V4"/></svg></span> &nbsp;Núcleo <b>ativo</b>: gerar e aprovar funcionam de verdade. Publicação automática e IA avançada entram por fases.</div>'+
+    '<div class="demo-banner"><span class="demo-tag">'+ic("bot")+'</span> &nbsp;Núcleo <b>ativo</b>: gerar, enviar foto, compor e aprovar funcionam de verdade. Publicação automática entra por fases.</div>'+
     '<div style="display:grid;grid-template-columns:248px 1fr;min-height:calc(100vh - 36px)">'+
       '<aside class="app-side"><div style="padding:18px 18px 10px">'+logo(false)+'</div>'+
-        '<nav class="app-nav">'+NAV.map(function(n){return '<a href="#'+n[0]+'" class="'+(ST.view===n[0]?"active":"")+'">'+(window.icon?window.icon(n[1]):"")+n[2]+'</a>';}).join("")+'</nav>'+
+        '<nav class="app-nav">'+NAV.map(function(n){return '<a href="#'+n[0]+'" class="'+(ST.view===n[0]?"active":"")+'">'+ic(n[1])+n[2]+'</a>';}).join("")+'</nav>'+
         '<div class="app-side-foot"><div class="cred-mini"><div class="row" style="justify-content:space-between"><b style="font-family:var(--fdisp);font-size:13px">Créditos AURA</b><span class="tnum" style="font-size:13px">'+(cota-usados)+'</span></div><div class="bar"><div style="width:'+pct+'%"></div></div><div class="hint" style="margin-top:4px">'+usados+' / '+cota+' usados</div></div>'+
           '<button class="link" id="sair" style="color:var(--accent-ink);display:block;margin-top:10px;font-size:13px">Sair</button></div>'+
       '</aside>'+
-      '<main class="app-main"><div class="app-top"><button class="burger" id="side-toggle">'+(window.ICON?window.ICON.menu:"")+'</button><h1 class="h-md" id="vtitle"></h1><div style="flex:1"></div><span class="chip cyan">Plano '+esc((ST.plano&&ST.plano.nome)||ST.client.plano)+'</span><span class="chip">'+(window.icon?window.icon("user"):"")+' '+esc(emp)+'</span></div><div class="app-body" id="vbody"></div></main>'+
+      '<main class="app-main"><div class="app-top"><button class="burger" id="side-toggle">'+(window.ICON?window.ICON.menu:"")+'</button><h1 class="h-md" id="vtitle"></h1><div style="flex:1"></div><span class="chip cyan">Plano '+esc((ST.plano&&ST.plano.nome)||ST.client.plano)+'</span><span class="chip">'+ic("user")+' '+esc(emp)+'</span></div><div class="app-body" id="vbody"></div></main>'+
     '</div>';
     $("#sair").onclick=function(){SB.auth.signOut();};
     var tog=$("#side-toggle"), side=$(".app-side");
     if(tog&&side){tog.onclick=function(){side.classList.toggle("open");};$(".app-nav").onclick=function(e){if(e.target.closest("a"))side.classList.remove("open");};}
     window.onhashchange=function(){var v=(location.hash||"#comando").replace("#","");ST.view=(NAV.some(function(n){return n[0]===v;})?v:"comando");render();};
     var v=ST.view; $("#vtitle").textContent=(NAV.find(function(n){return n[0]===v;})||[])[2]||"";
-    ({comando:vComando,demandas:vDemandas,creditos:vCreditos,config:vConfig}[v])($("#vbody"));
+    ({comando:vComando,demandas:vDemandas,agenda:vAgenda,midia:vMidia,creditos:vCreditos,config:vConfig}[v])($("#vbody"));
   }
 
-  /* ---------- COMANDO (gerar) ---------- */
+  /* ---------- COMANDO ---------- */
   async function vComando(el){
-    el.innerHTML='<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><div class="eyebrow">Comando da agência</div><h3 class="h-md" style="margin:6px 0 6px">Peça pra agência trabalhar</h3><p class="muted" style="font-size:14px;max-width:52ch">Clique para a IA montar o <b>planejamento do mês</b> e os <b>4 posts da semana</b> (feed + stories) a partir da memória da sua empresa. Eles caem na fila de aprovação.</p></div></div>'+
+    el.innerHTML='<div class="card"><div class="eyebrow">Comando da agência</div><h3 class="h-md" style="margin:6px 0 6px">Peça pra agência trabalhar</h3><p class="muted" style="font-size:14px;max-width:56ch">A IA monta o <b>planejamento do mês</b> e os <b>4 posts da semana</b> a partir da memória e do seu catálogo. Posts de produto usam a <b>foto real</b> do seu banco; se faltar, a agência te pede a foto (nunca inventa o produto).</p>'+
       '<div class="row" style="margin-top:16px"><button class="btn primary" id="gerar">Gerar conteúdo da semana</button><span class="hint" id="gstat"></span></div>'+
       '<div id="gout" style="margin-top:16px"></div></div>'+
       '<div id="planobox" style="margin-top:16px"></div>';
-    // mostra plano do mês mais recente
     var pm=await SB.from('ac_plan_month').select('*').eq('client_id',ST.client.id).order('created_at',{ascending:false}).limit(1).maybeSingle();
     if(pm.data) $("#planobox").innerHTML=planoCard(pm.data);
     $("#gerar").onclick=async function(){
@@ -166,7 +255,8 @@
         var d=r.data||{};
         if(d.error){ $("#gstat").textContent=""; $("#gout").innerHTML='<div class="err-msg">'+esc(d.error)+'</div>'; $("#gerar").disabled=false; return; }
         $("#gstat").textContent="";
-        $("#gout").innerHTML='<div class="ok-msg">Pronto! '+(d.posts?d.posts.length:0)+' posts criados ('+esc(d.modo||'')+') · '+(d.custo||0)+' créditos. <a href="#demandas" style="color:var(--accent-ink);font-weight:700">Ver na fila de aprovação →</a></div>';
+        var extra = d.precisam_foto? ' <b>'+d.precisam_foto+'</b> post(s) estão esperando a foto real — vá em <a href="#midia" style="color:var(--accent-ink);font-weight:700">Fotos & catálogo</a>.':'';
+        $("#gout").innerHTML='<div class="ok-msg">Pronto! '+(d.posts?d.posts.length:0)+' posts criados ('+esc(d.modo||'')+') · '+(d.custo||0)+' créditos. <a href="#demandas" style="color:var(--accent-ink);font-weight:700">Ver fila →</a>'+extra+'</div>';
         if(d.plano) $("#planobox").innerHTML=planoCard({tema:d.plano.tema,campanha:d.plano.campanha,semanas:d.plano.semanas});
         await loadClient();
       }catch(e){ $("#gstat").textContent=""; $("#gout").innerHTML='<div class="err-msg">Erro ao gerar: '+esc(e.message||e)+'</div>'; }
@@ -179,48 +269,76 @@
       '<div class="grid g4" style="margin-top:14px">'+sem.map(function(s,i){return '<div class="card pad-sm"><div class="eyebrow">Semana '+(s.semana||i+1)+'</div><div style="font-weight:600;font-size:14px;margin-top:4px">'+esc(s.quadro||"")+'</div><div class="muted" style="font-size:12.5px;margin-top:2px">'+esc(s.foco||"")+'</div></div>';}).join("")+'</div></div>';
   }
 
-  /* ---------- DEMANDAS (fila de aprovação) ---------- */
-  var COLS=[["aguardando","Aguardando aprovação"],["ajuste","Ajuste pedido"],["aprovado","Aprovado"],["agendado","Agendado/Publicado"]];
+  /* ---------- DEMANDAS ---------- */
+  var COLS=[["foto","Precisa de foto"],["aguardando","Aguardando aprovação"],["ajuste","Ajuste pedido"],["aprovado","Aprovado"],["agendado","Agendado/Publicado"]];
+  function dataHora(iso){ if(!iso)return ""; var d=new Date(iso); return d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})+" "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}); }
   async function vDemandas(el){
-    el.innerHTML='<p class="muted" style="font-size:14px;margin-bottom:14px">Cada post é real e salvo no banco. Abra para ver a arte, aprovar ou pedir ajuste.</p><div id="kb">Carregando…</div>';
+    el.innerHTML='<p class="muted" style="font-size:14px;margin-bottom:14px">Cada post é real e salvo no banco. Abra para ver a arte com a sua marca, ajustar a data, aprovar ou pedir ajuste.</p><div id="kb">Carregando…</div>';
     var q=await SB.from('ac_content').select('*').eq('client_id',ST.client.id).order('created_at',{ascending:false});
     var items=q.data||[];
     if(!items.length){ $("#kb").innerHTML='<div class="empty card">Nenhum conteúdo ainda. Vá em <a href="#comando" style="color:var(--accent-ink);font-weight:700">Comando</a> e clique em “Gerar conteúdo da semana”.</div>'; return; }
     var by={}; COLS.forEach(function(c){by[c[0]]=[];}); items.forEach(function(it){var st=it.status||"aguardando"; if(st==="publicado")st="agendado"; (by[st]||(by["aguardando"])).push(it);});
-    $("#kb").innerHTML='<div class="kanban">'+COLS.map(function(c){return '<div class="kcol"><div class="kh">'+c[1]+' <span class="kct">'+(by[c[0]]||[]).length+'</span></div>'+(by[c[0]]||[]).map(function(it){return '<button class="kc" data-id="'+it.id+'" style="width:100%;text-align:left;border:1px solid var(--line)"><div class="kc-t">'+esc(it.titulo||it.quadro)+'</div><div class="kc-m">'+esc(it.dia||"")+' · '+esc(it.quadro||"")+'</div><div class="kc-b"><span class="demo-tag" style="background:rgba(0,187,254,.14);color:var(--accent-ink)">'+esc(it.formato||"feed")+'</span></div></button>';}).join("")+'</div>';}).join("")+'</div>';
+    $("#kb").innerHTML='<div class="kanban">'+COLS.map(function(c){return '<div class="kcol"><div class="kh">'+c[1]+' <span class="kct">'+(by[c[0]]||[]).length+'</span></div>'+(by[c[0]]||[]).map(function(it){
+        var badge = it.needs_photo? '<span class="demo-tag" style="background:rgba(255,176,32,.16);color:#b8791f">precisa de foto</span>' : '<span class="demo-tag" style="background:rgba(0,187,254,.14);color:var(--accent-ink)">'+esc(it.image_source==='cliente'?'foto real':(it.formato||'feed'))+'</span>';
+        return '<button class="kc" data-id="'+it.id+'" style="width:100%;text-align:left;border:1px solid var(--line)"><div class="kc-t">'+esc(it.titulo||it.quadro)+'</div><div class="kc-m">'+esc(it.dia||"")+' · '+(it.publicar_em?dataHora(it.publicar_em):esc(it.quadro||""))+'</div><div class="kc-b">'+badge+'</div></button>';}).join("")+'</div>';}).join("")+'</div>';
     el.querySelectorAll("[data-id]").forEach(function(b){b.onclick=function(){openPost(items.find(function(x){return x.id===b.dataset.id;}));};});
   }
 
+  /* ---------- POST (modal) ---------- */
   async function openPost(it){
     var host=$("#modal-host")||document.body.appendChild(Object.assign(document.createElement('div'),{id:'modal-host'}));
-    host.innerHTML='<div class="ovl"><div class="modal"><div class="mh"><div><div class="eyebrow">'+esc(it.quadro||"")+' · '+esc(it.formato||"feed")+'</div><h3 class="h-md">'+esc(it.titulo||"")+'</h3></div><button class="x" data-close>×</button></div><div class="mb"><div id="artwrap" style="background:var(--surface);border-radius:14px;padding:12px;text-align:center"><div class="muted" style="font-size:13px;padding:30px">Gerando arte…</div></div>'+
-      '<div class="field" style="margin-top:14px"><span>Legenda</span><textarea class="inp" id="leg">'+esc(it.legenda||"")+'</textarea></div>'+
-      '<div id="pmsg"></div>'+
-      '<div class="row" style="margin-top:12px;justify-content:space-between"><button class="btn ghost sm" id="ajuste">Pedir ajuste</button><div class="row"><a class="btn ghost sm" id="baixar" download="post.png">Baixar arte</a><button class="btn primary sm" id="aprovar">Aprovar</button></div></div>'+
-      '<p class="hint" style="margin-top:8px">Aprovado = publica no modo assistido (e automático quando o Meta/TikTok liberar).</p>'+
-      '</div></div></div>';
+    var needPhoto = it.needs_photo && !(it.spec&&it.spec.photo_url) && !it._photo;
+    host.innerHTML='<div class="ovl"><div class="modal"><div class="mh"><div><div class="eyebrow">'+esc(it.quadro||"")+' · '+esc(it.formato||"feed")+'</div><h3 class="h-md">'+esc(it.titulo||"")+'</h3></div><button class="x" data-close>×</button></div><div class="mb" id="mbody"></div></div></div>';
     var ovl=host.querySelector('.ovl'), close=function(){host.innerHTML="";};
     ovl.onclick=function(e){if(e.target===ovl)close();}; host.querySelectorAll("[data-close]").forEach(function(b){b.onclick=close;});
-    // arte
-    var cv=drawArt(it.spec||{}, ST.client.nome_empresa||"Sua empresa");
-    var durl=cv.toDataURL("image/png");
-    $("#artwrap").innerHTML='<img src="'+durl+'" style="max-width:320px;width:100%;border-radius:10px">';
-    $("#baixar").href=durl;
-    // upload se ainda não tem
-    if(!it.arte_url){ uploadArt(cv, it).then(function(url){ if(url){it.arte_url=url;} }); }
-    $("#aprovar").onclick=async function(){
-      $("#aprovar").disabled=true;
-      var leg=$("#leg").value;
-      await SB.from('ac_content').update({status:'aprovado', approved_at:new Date().toISOString(), legenda:leg, arte_url:it.arte_url||null}).eq('id',it.id);
-      close(); vDemandas($("#vbody"));
-    };
-    $("#ajuste").onclick=async function(){
-      var fb=prompt("O que ajustar neste post? (vira memória pra IA)");
-      if(fb===null)return;
-      await SB.from('ac_content').update({status:'ajuste', feedback:fb, legenda:$("#leg").value}).eq('id',it.id);
-      close(); vDemandas($("#vbody"));
-    };
+    var mb=$("#mbody");
+    if(needPhoto){
+      mb.innerHTML='<div class="card pad-sm" style="background:rgba(255,176,32,.08);border:1px solid rgba(255,176,32,.35)"><div class="eyebrow" style="color:#b8791f">Este post mostra o seu produto</div><p style="font-size:14px;margin:8px 0">Pra entregar com excelência, a agência usa a <b>foto real do seu produto</b> — nunca uma imagem inventada. Envie uma foto e a arte é montada na hora, tratada e com a sua marca.</p>'+
+        '<input type="file" id="pf" accept="image/*" class="inp">'+
+        '<label class="row" style="gap:8px;margin-top:10px;font-size:13.5px;align-items:center"><input type="checkbox" id="pconf" checked> Confirmo que esta é uma foto real do meu produto.</label>'+
+        '<div id="pmsg"></div>'+
+        '<div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn primary sm" id="penviar" disabled>Enviar foto e montar arte</button></div></div>';
+      $("#pf").onchange=function(e){ $("#penviar").disabled=!e.target.files[0]; };
+      $("#penviar").onclick=async function(){
+        var f=$("#pf").files[0]; if(!f)return;
+        if(!$("#pconf").checked){ $("#pmsg").innerHTML='<div class="err-msg">Confirme que a foto é real pra continuar.</div>'; return; }
+        $("#penviar").disabled=true; $("#penviar").textContent="Enviando...";
+        var media=await addMedia(f,'produto', (it.spec&&it.spec.quadro)||it.quadro, true);
+        if(!media){ $("#pmsg").innerHTML='<div class="err-msg">Falha no upload. Tente outra foto.</div>'; $("#penviar").disabled=false; $("#penviar").textContent="Enviar foto e montar arte"; return; }
+        it._photo=URL.createObjectURL(f);
+        it.spec=Object.assign({}, it.spec||{}, {photo_url:media.url});
+        it.base_media_id=media.id; it.needs_photo=false;
+        await SB.from('ac_content').update({spec:it.spec, base_media_id:media.id, needs_photo:false, image_source:'cliente', status:'aguardando'}).eq('id',it.id);
+        await SB.from('ac_shot_requests').update({status:'enviada', media_id:media.id}).eq('para_conteudo',it.id);
+        postEditor();
+      };
+    } else {
+      postEditor();
+    }
+    async function postEditor(){
+      mb.innerHTML='<div id="artwrap" style="background:var(--surface);border-radius:14px;padding:12px;text-align:center"><div class="muted" style="font-size:13px;padding:30px">Compondo a arte…</div></div>'+
+      '<div class="field" style="margin-top:14px"><span>Legenda</span><textarea class="inp" id="leg">'+esc(it.legenda||"")+'</textarea></div>'+
+      '<div class="field"><span>Data de publicação</span><input class="inp" id="dp" type="datetime-local" value="'+toLocalInput(it.publicar_em)+'"></div>'+
+      '<div id="pmsg"></div>'+
+      '<div class="row" style="margin-top:12px;justify-content:space-between"><button class="btn ghost sm" id="ajuste">Pedir ajuste</button><div class="row"><a class="btn ghost sm" id="baixar" download="post.png">Baixar</a><button class="btn ghost sm" id="salvar">Salvar</button><button class="btn primary sm" id="aprovar">Aprovar</button></div></div>'+
+      '<p class="hint" style="margin-top:8px">Aprovado = publica no modo assistido (e automático quando o Meta/TikTok liberar).</p>';
+      var cv=await composeAd(it);
+      var durl=cv.toDataURL("image/png");
+      $("#artwrap").innerHTML='<img src="'+durl+'" style="max-width:320px;width:100%;border-radius:10px">';
+      $("#baixar").href=durl;
+      uploadArt(cv, it);
+      $("#salvar").onclick=async function(){ await save(false); $("#pmsg").innerHTML='<div class="ok-msg">Salvo.</div>'; };
+      $("#aprovar").onclick=async function(){ $("#aprovar").disabled=true; await save(true); close(); vDemandas($("#vbody")); };
+      $("#ajuste").onclick=async function(){ var fb=prompt("O que ajustar neste post? (vira memória pra IA)"); if(fb===null)return; await SB.from('ac_content').update({status:'ajuste', feedback:fb, legenda:$("#leg").value, publicar_em:fromLocalInput($("#dp").value)}).eq('id',it.id); close(); vDemandas($("#vbody")); };
+      async function save(aprovar){
+        var upd={legenda:$("#leg").value, publicar_em:fromLocalInput($("#dp").value), arte_url:it.arte_url||null};
+        if(aprovar){ upd.status='aprovado'; upd.approved_at=new Date().toISOString(); }
+        await SB.from('ac_content').update(upd).eq('id',it.id);
+      }
+    }
   }
+  function toLocalInput(iso){ if(!iso)return ""; var d=new Date(iso); var p=function(n){return (n<10?"0":"")+n;}; return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes()); }
+  function fromLocalInput(v){ if(!v)return null; return new Date(v).toISOString(); }
 
   async function uploadArt(cv, it){
     try{
@@ -228,46 +346,140 @@
       var path=ST.client.id+"/"+it.id+".png";
       var up=await SB.storage.from(C.supabase.bucket).upload(path, blob, {upsert:true, contentType:"image/png"});
       if(up.error) return null;
-      var pub=SB.storage.from(C.supabase.bucket).getPublicUrl(path);
-      var url=pub.data.publicUrl;
+      var url=SB.storage.from(C.supabase.bucket).getPublicUrl(path).data.publicUrl;
+      it.arte_url=url;
       await SB.from('ac_content').update({arte_url:url}).eq('id',it.id);
       return url;
     }catch(e){ return null; }
   }
 
-  /* ---------- arte no canvas (1080x1350) ---------- */
-  function drawArt(spec, empresa){
-    var W=1080,H=1350, cv=document.createElement("canvas"); cv.width=W; cv.height=H;
-    var x=cv.getContext("2d");
-    var g=x.createLinearGradient(0,0,W,H); g.addColorStop(0,"#0a4f94"); g.addColorStop(.45,"#012F63"); g.addColorStop(1,"#011d3f");
-    x.fillStyle=g; x.fillRect(0,0,W,H);
-    // glow
-    var rg=x.createRadialGradient(W*0.82,120,40,W*0.82,120,520); rg.addColorStop(0,"rgba(0,187,254,.30)"); rg.addColorStop(1,"rgba(0,187,254,0)");
-    x.fillStyle=rg; x.fillRect(0,0,W,H);
+  /* ---------- COMPOSITOR DE ANÚNCIO (canvas) ---------- */
+  async function composeAd(it){
+    var spec=it.spec||{}; var fmt=it.formato||'feed';
+    var W=1080, H=(fmt==='stories'?1920:1350);
+    var cv=document.createElement("canvas"); cv.width=W; cv.height=H; var x=cv.getContext("2d");
+    var accent=spec.accent || ST.client.brand_color || '#17c6ff';
+    var photoUrl = it._photo || spec.photo_url || null;
+    var ph = photoUrl? await loadImg(photoUrl) : null;
+    if(ph){
+      // foto cover-crop (tratamento: enquadra no formato) + leve realce
+      var r=Math.max(W/ph.width, H/ph.height), dw=ph.width*r, dh=ph.height*r;
+      x.drawImage(ph, (W-dw)/2, (H-dh)/2, dw, dh);
+      // realce sutil
+      x.fillStyle="rgba(1,47,99,.10)"; x.fillRect(0,0,W,H);
+      // scrim inferior pra legibilidade
+      var sc=x.createLinearGradient(0,H*0.40,0,H); sc.addColorStop(0,"rgba(1,20,40,0)"); sc.addColorStop(.6,"rgba(1,20,40,.72)"); sc.addColorStop(1,"rgba(1,20,40,.94)");
+      x.fillStyle=sc; x.fillRect(0,0,W,H);
+      var sct=x.createLinearGradient(0,0,0,H*0.28); sct.addColorStop(0,"rgba(1,20,40,.55)"); sct.addColorStop(1,"rgba(1,20,40,0)");
+      x.fillStyle=sct; x.fillRect(0,0,W,H);
+    } else {
+      var g=x.createLinearGradient(0,0,W,H); g.addColorStop(0,"#0a4f94"); g.addColorStop(.45,"#012F63"); g.addColorStop(1,"#011d3f");
+      x.fillStyle=g; x.fillRect(0,0,W,H);
+      var rg=x.createRadialGradient(W*0.82,120,40,W*0.82,120,560); rg.addColorStop(0,"rgba(0,187,254,.28)"); rg.addColorStop(1,"rgba(0,187,254,0)");
+      x.fillStyle=rg; x.fillRect(0,0,W,H);
+    }
     var pad=84;
-    // empresa
-    x.fillStyle="#cfe8fb"; x.font="700 30px Outfit, sans-serif"; x.textBaseline="top";
-    x.fillText(String(empresa).toUpperCase(), pad, 80);
-    // quadro chip
+    // logo topo-esq
+    var logoImg = ST.client.logo_url ? await loadImg(ST.client.logo_url) : null;
+    var lk=(ST.client.memoria&&ST.client.memoria.logo_kind)||'gerada';
+    if(logoImg){
+      var lh=72, lw=logoImg.width*(lh/logoImg.height); if(lw>W*0.6){lw=W*0.6; lh=logoImg.height*(lw/logoImg.width);}
+      if(lk==='upload'){ x.fillStyle="rgba(255,255,255,.94)"; roundRect(x,pad-14,70,lw+28,lh+24,16); x.fill(); x.drawImage(logoImg,pad,82,lw,lh); }
+      else { x.drawImage(logoImg,pad,80,lw,lh); }
+    } else {
+      x.fillStyle="#cfe8fb"; x.font="700 30px Outfit, sans-serif"; x.textBaseline="top"; x.fillText(String(ST.client.nome_empresa||"").toUpperCase(), pad, 80);
+    }
+    x.textBaseline="top";
+    // bloco de texto: foto -> embaixo; marca -> ~meio
+    var topY = ph ? (H - (fmt==='stories'?760:620)) : 250;
+    // chip do quadro
     var chip=(spec.quadro||"CONTEÚDO").toString().toUpperCase();
     x.font="700 22px Outfit, sans-serif"; var cw=x.measureText(chip).width+44;
-    x.strokeStyle="rgba(0,187,254,.6)"; x.lineWidth=2; roundRect(x,pad,150,cw,52,26); x.stroke();
-    x.fillStyle="#36d3ff"; x.fillText(chip, pad+22, 164);
+    x.fillStyle=accent; roundRect(x,pad,topY,cw,52,26); x.fill();
+    x.fillStyle=contrast(accent); x.fillText(chip, pad+22, topY+14);
     // headline
-    x.fillStyle="#ffffff"; x.font="800 84px Outfit, sans-serif";
-    var hy=wrap(x, spec.headline||empresa, pad, 250, W-pad*2, 88);
+    x.fillStyle="#ffffff"; x.font="800 82px Outfit, sans-serif";
+    var hy=wrap(x, spec.headline||ST.client.nome_empresa||"", pad, topY+74, W-pad*2, 86);
     // sub
-    x.fillStyle="#bcd6ee"; x.font="400 34px Inter, sans-serif";
-    wrap(x, spec.sub||"", pad, hy+24, W-pad*2-60, 46);
-    // cta bar
-    var cy=H-230; x.fillStyle="#17c6ff"; roundRect(x,pad,cy,W-pad*2,120,22); x.fill();
-    x.fillStyle="#042033"; x.font="800 36px Outfit, sans-serif"; x.fillText(spec.cta||"Chama no WhatsApp", pad+34, cy+40);
+    x.fillStyle="#d6e6f5"; x.font="400 34px Inter, sans-serif";
+    var sy=wrap(x, spec.sub||"", pad, hy+14, W-pad*2-40, 46);
+    // chip de preço p/ produto (nunca inventa)
+    if(it.image_source==='cliente' || it.needs_photo){
+      var pv = spec.preco ? spec.preco : "Valor a confirmar";
+      x.font="700 28px Outfit, sans-serif"; var pw=x.measureText(pv).width+40;
+      x.fillStyle="rgba(255,255,255,.14)"; roundRect(x,pad,sy+8,pw,56,14); x.fill();
+      x.strokeStyle="rgba(255,255,255,.4)"; x.lineWidth=1.5; roundRect(x,pad,sy+8,pw,56,14); x.stroke();
+      x.fillStyle="#ffffff"; x.fillText(pv, pad+20, sy+22);
+    }
+    // cta
+    var cy=H-210; x.fillStyle=accent; roundRect(x,pad,cy,W-pad*2,116,22); x.fill();
+    x.fillStyle=contrast(accent); x.font="800 36px Outfit, sans-serif"; x.fillText(spec.cta||"Chama no WhatsApp", pad+34, cy+40);
     // rodapé
-    x.fillStyle="#8fb3d6"; x.font="400 24px Inter, sans-serif"; x.fillText("feito pela sua agência de IA · aura3academy", pad, H-72);
+    x.fillStyle=ph?"rgba(255,255,255,.75)":"#8fb3d6"; x.font="400 24px Inter, sans-serif"; x.fillText("feito pela sua agência de IA · aura3academy", pad, H-66);
     return cv;
   }
+  function contrast(hex){ try{ var c=hex.replace('#',''); if(c.length===3)c=c.split('').map(function(h){return h+h;}).join(''); var r=parseInt(c.slice(0,2),16),g=parseInt(c.slice(2,4),16),b=parseInt(c.slice(4,6),16); return (0.299*r+0.587*g+0.114*b)>150?"#042033":"#ffffff"; }catch(e){ return "#042033"; } }
   function roundRect(x,a,b,w,h,r){x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath();}
   function wrap(x,text,ax,ay,maxw,lh){var words=String(text).split(/\s+/),line="",y=ay;for(var i=0;i<words.length;i++){var t=line+words[i]+" ";if(x.measureText(t).width>maxw&&line){x.fillText(line.trim(),ax,y);line=words[i]+" ";y+=lh;}else line=t;}x.fillText(line.trim(),ax,y);return y+lh;}
+
+  /* ---------- MÍDIA: banco de imagens + lista de fotos + catálogo ---------- */
+  async function addMedia(fileOrBlob, tipo, rotulo, isReal){
+    try{
+      var isPng=((fileOrBlob.type||"").indexOf("png")>=0);
+      var path=ST.client.id+"/media/"+uuid()+(isPng?".png":".jpg");
+      var up=await SB.storage.from(C.supabase.bucket).upload(path, fileOrBlob, {upsert:true, contentType:fileOrBlob.type||"image/jpeg"});
+      if(up.error) return null;
+      var url=SB.storage.from(C.supabase.bucket).getPublicUrl(path).data.publicUrl;
+      var ins=await SB.from('ac_media').insert({client_id:ST.client.id, url:url, path:path, tipo:tipo||'produto', rotulo:rotulo||null, is_real_product:isReal!==false}).select().maybeSingle();
+      return ins.data;
+    }catch(e){ return null; }
+  }
+  async function vMidia(el){
+    el.innerHTML='<div id="shots"></div><div id="bank" style="margin-top:18px"></div><div id="cat" style="margin-top:18px"></div>';
+    renderShots(); renderBank(); renderCatalogo();
+  }
+  async function renderShots(){
+    var q=await SB.from('ac_shot_requests').select('*').eq('client_id',ST.client.id).eq('status','pendente').order('created_at',{ascending:false});
+    var items=q.data||[];
+    var box=$("#shots");
+    box.innerHTML='<div class="card"><div class="eyebrow">'+ic("camera")+' Lista de fotos da semana</div><h3 class="h-md" style="margin:6px 0 6px">O que fotografar</h3><p class="muted" style="font-size:14px;margin-bottom:12px">Fotos simples do celular bastam. Cada envio entra no seu banco e vira anúncio.</p>'+
+      (items.length? '<div class="grid g2">'+items.map(function(s){return '<div class="card pad-sm" style="border:1px solid var(--line)"><div style="font-weight:700;font-size:14px">'+esc(s.titulo)+'</div><div class="muted" style="font-size:13px;margin:4px 0 10px">'+esc(s.descricao||"")+'</div><input type="file" accept="image/*" class="inp shotf" data-id="'+s.id+'" data-cont="'+(s.para_conteudo||"")+'"></div>';}).join("")+'</div>' : '<p class="muted" style="font-size:14px">Nenhuma foto pendente. Gere conteúdo no Comando para a agência te dizer o que fotografar.</p>')+
+    '</div>';
+    box.querySelectorAll(".shotf").forEach(function(inp){ inp.onchange=async function(e){ var f=e.target.files[0]; if(!f)return; inp.disabled=true; var media=await addMedia(f, 'produto', null, true); if(media){ await SB.from('ac_shot_requests').update({status:'enviada', media_id:media.id}).eq('id',inp.dataset.id); var cont=inp.dataset.cont; if(cont){ var spec0=(await SB.from('ac_content').select('spec').eq('id',cont).maybeSingle()).data; var ns=Object.assign({}, (spec0&&spec0.spec)||{}, {photo_url:media.url}); await SB.from('ac_content').update({spec:ns, base_media_id:media.id, needs_photo:false, image_source:'cliente', status:'aguardando'}).eq('id',cont); } renderShots(); renderBank(); } else { inp.disabled=false; alert("Falha no upload."); } }; });
+  }
+  async function renderBank(){
+    var q=await SB.from('ac_media').select('*').eq('client_id',ST.client.id).order('created_at',{ascending:false});
+    var items=q.data||[];
+    var box=$("#bank");
+    box.innerHTML='<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><div><div class="eyebrow">'+ic("palette")+' Banco de imagens</div><h3 class="h-md" style="margin:6px 0 0">Suas fotos</h3></div><label class="btn ghost sm" style="cursor:pointer">Enviar foto<input type="file" id="upf" accept="image/*" hidden></label></div>'+
+      '<div class="row" id="upopt" style="gap:8px;margin-top:10px;display:none"><select class="inp" id="uptipo" style="max-width:180px"><option value="produto">Produto</option><option value="bastidores">Bastidores</option><option value="ambiente">Ambiente</option><option value="equipe">Equipe</option></select><input class="inp" id="uprot" placeholder="Rótulo (ex.: Bolo de pote)" style="max-width:220px"><button class="btn primary sm" id="upgo">Enviar</button></div>'+
+      (items.length? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin-top:14px">'+items.map(function(m){return '<div style="position:relative"><img src="'+esc(m.url)+'" style="width:100%;height:120px;object-fit:cover;border-radius:10px;border:1px solid var(--line)"><span class="demo-tag" style="position:absolute;top:6px;left:6px;background:rgba(1,20,40,.7);color:#fff">'+esc(m.tipo)+'</span><button class="x" data-del="'+m.id+'" data-path="'+esc(m.path||"")+'" style="position:absolute;top:4px;right:4px;background:rgba(1,20,40,.7);color:#fff;border-radius:50%;width:24px;height:24px;line-height:1">×</button></div>';}).join("")+'</div>' : '<p class="muted" style="font-size:14px;margin-top:12px">Banco vazio. Envie fotos reais dos seus produtos, bastidores e ambiente.</p>')+
+    '</div>';
+    var pending=null;
+    $("#upf").onchange=function(e){ pending=e.target.files[0]; if(pending)$("#upopt").style.display="flex"; };
+    $("#upgo").onclick=async function(){ if(!pending)return; $("#upgo").disabled=true; var m=await addMedia(pending, $("#uptipo").value, $("#uprot").value, true); $("#upgo").disabled=false; if(m){ pending=null; renderBank(); } else alert("Falha no upload."); };
+    box.querySelectorAll("[data-del]").forEach(function(b){ b.onclick=async function(){ if(!confirm("Remover esta foto do banco?"))return; await SB.from('ac_media').delete().eq('id',b.dataset.del); if(b.dataset.path){ try{ await SB.storage.from(C.supabase.bucket).remove([b.dataset.path]); }catch(e){} } renderBank(); }; });
+  }
+  async function renderCatalogo(){
+    var cat=Array.isArray(ST.client.catalogo)?ST.client.catalogo:[];
+    var box=$("#cat");
+    box.innerHTML='<div class="card"><div class="eyebrow">'+ic("tag")+' Catálogo</div><h3 class="h-md" style="margin:6px 0 6px">Seus produtos</h3><p class="muted" style="font-size:14px;margin-bottom:12px">O catálogo alimenta as ofertas. Preço é opcional — sem preço, a arte mostra “a confirmar”.</p>'+
+      (cat.length? '<table class="tbl"><tbody>'+cat.map(function(p,i){return '<tr><td style="font-weight:600">'+esc(p.nome||"")+'</td><td>'+esc(p.preco||"a confirmar")+'</td><td style="text-align:right"><button class="link" data-rm="'+i+'" style="color:var(--crit)">remover</button></td></tr>';}).join("")+'</tbody></table>' : '<p class="muted" style="font-size:14px">Catálogo vazio.</p>')+
+      '<div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><input class="inp" id="cnome" placeholder="Nome do produto" style="max-width:220px"><input class="inp" id="cpreco" placeholder="Preço (opcional)" style="max-width:160px"><button class="btn primary sm" id="cadd">Adicionar</button></div></div>';
+    $("#cadd").onclick=async function(){ var nome=($("#cnome").value||"").trim(); if(!nome)return; var preco=($("#cpreco").value||"").trim(); cat.push({nome:nome,preco:preco||""}); await SB.from('ac_clients').update({catalogo:cat}).eq('id',ST.client.id); ST.client.catalogo=cat; renderCatalogo(); };
+    box.querySelectorAll("[data-rm]").forEach(function(b){ b.onclick=async function(){ cat.splice(+b.dataset.rm,1); await SB.from('ac_clients').update({catalogo:cat}).eq('id',ST.client.id); ST.client.catalogo=cat; renderCatalogo(); }; });
+  }
+
+  /* ---------- AGENDA ---------- */
+  async function vAgenda(el){
+    el.innerHTML='<p class="muted" style="font-size:14px;margin-bottom:14px">As datas são definidas automaticamente ao gerar o conteúdo. Clique num item para editar a data, a legenda ou aprovar.</p><div id="ag">Carregando…</div>';
+    var q=await SB.from('ac_content').select('*').eq('client_id',ST.client.id).not('publicar_em','is',null).order('publicar_em',{ascending:true});
+    var items=q.data||[];
+    if(!items.length){ $("#ag").innerHTML='<div class="empty card">Nada agendado ainda. Gere conteúdo no <a href="#comando" style="color:var(--accent-ink);font-weight:700">Comando</a>.</div>'; return; }
+    var groups={}; items.forEach(function(it){ var d=new Date(it.publicar_em); var k=d.toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long"}); (groups[k]=groups[k]||[]).push(it); });
+    $("#ag").innerHTML=Object.keys(groups).map(function(k){ return '<div class="card" style="margin-bottom:12px"><div class="eyebrow">'+esc(k)+'</div>'+groups[k].map(function(it){ var t=new Date(it.publicar_em).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}); var sc = it.status==='aprovado'?'var(--ok)':(it.needs_photo?'#b8791f':'var(--muted)'); return '<button class="row ag-it" data-id="'+it.id+'" style="width:100%;justify-content:space-between;text-align:left;padding:10px 4px;border-bottom:1px solid var(--line);align-items:center"><span><b style="font-family:var(--fdisp)">'+t+'</b> &nbsp; '+esc(it.titulo||it.quadro)+'</span><span class="demo-tag" style="background:rgba(0,0,0,.04);color:'+sc+'">'+esc(it.needs_photo?'precisa de foto':it.status||'aguardando')+'</span></button>'; }).join("")+'</div>'; }).join("");
+    el.querySelectorAll(".ag-it").forEach(function(b){ b.onclick=function(){ openPost(items.find(function(x){return x.id===b.dataset.id;})); }; });
+  }
 
   /* ---------- CRÉDITOS ---------- */
   async function vCreditos(el){
@@ -282,10 +494,14 @@
   /* ---------- CONFIG ---------- */
   function vConfig(el){
     var m=ST.client.memoria||{};
-    el.innerHTML='<div class="card"><b style="font-family:var(--fdisp)">Memória da empresa</b><p class="muted" style="font-size:13px;margin:6px 0 12px">A IA usa isto pra gerar o conteúdo. Edite quando quiser.</p>'+
-      '<div class="grid g2">'+Object.keys(m).filter(function(k){return m[k];}).map(function(k){return '<div class="card pad-sm"><div class="eyebrow">'+esc(k)+'</div><div style="font-size:13.5px;margin-top:4px;white-space:pre-wrap">'+esc(m[k])+'</div></div>';}).join("")+'</div>'+
+    var logoBox = ST.client.logo_url? '<div style="background:linear-gradient(135deg,#0a4f94,#012F63);border-radius:12px;padding:20px;text-align:center;max-width:300px"><img src="'+esc(ST.client.logo_url)+'" style="max-height:70px;max-width:80%"></div>' : '<p class="muted" style="font-size:14px">Sem logo definida.</p>';
+    el.innerHTML='<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><b style="font-family:var(--fdisp)">Marca</b><p class="muted" style="font-size:13px;margin:6px 0 12px">Sua logo entra em todas as artes.</p></div><button class="btn ghost sm" id="re-brand">Trocar logo/marca</button></div>'+logoBox+
+      '<div class="row" style="align-items:center;gap:10px;margin-top:12px"><span class="muted" style="font-size:13px">Cor da marca</span><span style="display:inline-block;width:26px;height:26px;border-radius:6px;border:1px solid var(--line);background:'+esc(ST.client.brand_color||"#00BBFE")+'"></span><span class="tnum" style="font-size:13px">'+esc(ST.client.brand_color||"#00BBFE")+'</span></div></div>'+
+      '<div class="card" style="margin-top:16px"><b style="font-family:var(--fdisp)">Memória da empresa</b><p class="muted" style="font-size:13px;margin:6px 0 12px">A IA usa isto pra gerar o conteúdo.</p>'+
+      '<div class="grid g2">'+Object.keys(m).filter(function(k){return m[k]&&k!=="logo_kind";}).map(function(k){return '<div class="card pad-sm"><div class="eyebrow">'+esc(k)+'</div><div style="font-size:13.5px;margin-top:4px;white-space:pre-wrap">'+esc(m[k])+'</div></div>';}).join("")+'</div>'+
       '<div class="row" style="margin-top:14px"><button class="btn ghost sm" id="re-ob">Refazer onboarding</button></div></div>'+
-      '<div class="card" style="margin-top:16px"><b style="font-family:var(--fdisp)">Conexões (próxima fase)</b><p class="muted" style="font-size:14px;margin-top:8px">Instagram e TikTok (postagem automática) e WhatsApp entram quando ligarmos as integrações oficiais. Até lá, os aprovados saem em modo assistido.</p></div>';
+      '<div class="card" style="margin-top:16px"><b style="font-family:var(--fdisp)">Conexões e imagens (próxima fase)</b><p class="muted" style="font-size:14px;margin-top:8px">Instagram/TikTok (postagem automática), WhatsApp (receber fotos), banco licenciado de imagens e IA de fundo entram quando ligarmos as integrações e as chaves. Até lá: foto do cliente + tratamento + fundo de marca, e os aprovados saem em modo assistido.</p></div>';
+    $("#re-brand").onclick=function(){ ST.client.brand_pronto=false; renderBrand(); };
     $("#re-ob").onclick=function(){obStep=0;obData={};renderOnboarding();};
   }
 
