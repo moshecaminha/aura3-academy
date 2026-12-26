@@ -18,6 +18,23 @@
   function loadImg(url){return new Promise(function(res){ if(!url)return res(null); var im=new Image(); if(/^https?:/.test(url))im.crossOrigin="anonymous"; im.onload=function(){res(im);}; im.onerror=function(){res(null);}; im.src=url; });}
   function iniciais(s){var p=String(s||"").trim().split(/\s+/).filter(Boolean); if(!p.length)return "A"; if(p.length===1)return p[0].slice(0,2).toUpperCase(); return (p[0][0]+p[1][0]).toUpperCase();}
   function uuid(){return (window.crypto&&crypto.randomUUID)?crypto.randomUUID():(""+Date.now()+Math.round(Math.random()*1e9));}
+  function st(s){return String(s==null?"":s).replace(/\s*[\u2014\u2013]\s*/g,", ").replace(/,\s*,/g,",").replace(/\s+/g," ").trim();}
+  function modalHost(){ return $("#modal-host")||document.body.appendChild(Object.assign(document.createElement('div'),{id:'modal-host'})); }
+  // briefing antes de gerar
+  function briefModal(cb){
+    var host=modalHost();
+    host.innerHTML='<div class="ovl"><div class="modal"><div class="mh"><div><div class="eyebrow">Briefing da semana</div><h3 class="h-md">Conta pra agência o que você quer</h3></div><button class="x" data-close>×</button></div><div class="mb">'+
+      '<p class="muted" style="font-size:13.5px;margin-bottom:10px">Leva 30 segundos. A agência usa isso pra criar o conteúdo do seu jeito. Tudo opcional.</p>'+
+      '<label class="field"><span>Quais produtos ou serviços entram essa semana?</span><textarea class="inp" id="bf-prod" placeholder="Ex.: combo café da manhã, bolo de pote, pão na chapa"></textarea></label>'+
+      '<label class="field"><span>Tem preço? Qual? (deixe em branco se não quiser mostrar)</span><input class="inp" id="bf-preco" placeholder="Ex.: R$ 39,90"></label>'+
+      '<label class="field"><span>Alguma sugestão do que escrever?</span><textarea class="inp" id="bf-sug" placeholder="Uma frase, um tom ou uma chamada que você gosta"></textarea></label>'+
+      '<label class="field"><span>Relato: o que você gostaria nos posts?</span><textarea class="inp" id="bf-relato" placeholder="Descreva a ideia, o clima, o que destacar"></textarea></label>'+
+      '<div class="row" style="justify-content:space-between;margin-top:8px"><button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="bf-go">Gerar conteúdo</button></div>'+
+      '</div></div></div>';
+    var ovl=host.querySelector('.ovl'), close=function(){host.innerHTML="";};
+    ovl.onclick=function(e){if(e.target===ovl)close();}; host.querySelectorAll("[data-close]").forEach(function(b){b.onclick=close;});
+    $("#bf-go").onclick=function(){ var brief={produtos:$("#bf-prod").value,preco:$("#bf-preco").value,sugestao:$("#bf-sug").value,relato:$("#bf-relato").value}; close(); cb(brief); };
+  }
 
   if(!SB){ app.innerHTML='<div class="wrap" style="padding:40px"><div class="card">Não foi possível iniciar o sistema (Supabase). Recarregue a página.</div></div>'; return; }
 
@@ -247,10 +264,10 @@
       '<div id="planobox" style="margin-top:16px"></div>';
     var pm=await SB.from('ac_plan_month').select('*').eq('client_id',ST.client.id).order('created_at',{ascending:false}).limit(1).maybeSingle();
     if(pm.data) $("#planobox").innerHTML=planoCard(pm.data);
-    $("#gerar").onclick=async function(){
+    $("#gerar").onclick=function(){ briefModal(async function(brief){
       $("#gerar").disabled=true; $("#gstat").textContent="Gerando..."; $("#gout").innerHTML="";
       try{
-        var r=await SB.functions.invoke('ac-generate',{body:{tipo:'semana'}});
+        var r=await SB.functions.invoke('ac-generate',{body:{tipo:'semana', brief:brief}});
         if(r.error){ throw new Error(r.error.message||'falha'); }
         var d=r.data||{};
         if(d.error){ $("#gstat").textContent=""; $("#gout").innerHTML='<div class="err-msg">'+esc(d.error)+'</div>'; $("#gerar").disabled=false; return; }
@@ -261,7 +278,7 @@
         await loadClient();
       }catch(e){ $("#gstat").textContent=""; $("#gout").innerHTML='<div class="err-msg">Erro ao gerar: '+esc(e.message||e)+'</div>'; }
       $("#gerar").disabled=false;
-    };
+    }); };
   }
   function planoCard(p){
     var sem=Array.isArray(p.semanas)?p.semanas:[];
@@ -318,7 +335,7 @@
     async function postEditor(){
       mb.innerHTML='<div id="artwrap" style="background:var(--surface);border-radius:14px;padding:12px;text-align:center"><div class="muted" style="font-size:13px;padding:30px">Compondo a arte…</div></div>'+
       '<div class="row" style="margin-top:10px;justify-content:center;gap:8px"><button class="btn ghost sm" id="genai">'+ic("zap")+' Gerar imagem com IA</button><span class="hint" id="aistat"></span></div>'+
-      '<div class="field" style="margin-top:14px"><span>Legenda</span><textarea class="inp" id="leg">'+esc(it.legenda||"")+'</textarea></div>'+
+      '<div class="field" style="margin-top:14px"><span>Legenda</span><textarea class="inp" id="leg">'+esc(st(it.legenda||""))+'</textarea></div>'+
       '<div class="field"><span>Data de publicação</span><input class="inp" id="dp" type="datetime-local" value="'+toLocalInput(it.publicar_em)+'"></div>'+
       '<div id="pmsg"></div>'+
       '<div class="row" style="margin-top:12px;justify-content:space-between"><button class="btn ghost sm" id="ajuste">Pedir ajuste</button><div class="row"><a class="btn ghost sm" id="baixar" download="post.png">Baixar</a><button class="btn ghost sm" id="salvar">Salvar</button><button class="btn primary sm" id="aprovar">Aprovar</button></div></div>'+
@@ -331,7 +348,7 @@
       $("#genai").onclick=async function(){
         $("#genai").disabled=true; $("#aistat").textContent="Gerando imagem… (pode levar ~30s)"; $("#pmsg").innerHTML="";
         try{
-          var r=await SB.functions.invoke('ac-image',{body:{segmento:ST.client.segmento, cidade:ST.client.cidade, produto:(it.spec&&it.spec.headline)||it.quadro, quadro:it.quadro, quality:'medium'}});
+          var r=await SB.functions.invoke('ac-image',{body:{segmento:ST.client.segmento, cidade:ST.client.cidade, produto:(it.spec&&(it.spec.produto||it.spec.headline))||it.quadro, relato:(it.spec&&it.spec.relato)||'', quadro:it.quadro, quality:'medium'}});
           if(r.error) throw new Error(r.error.message||'falha');
           var d=r.data||{}; if(d.error) throw new Error(d.error);
           var blob=await (await fetch('data:image/png;base64,'+d.b64)).blob();
@@ -424,12 +441,12 @@
     x.fillStyle=contrast(accent); x.fillText(chip, pad+22, topY+14);
     // headline
     x.fillStyle="#ffffff"; x.font="800 82px Outfit, sans-serif";
-    var hy=wrap(x, spec.headline||ST.client.nome_empresa||"", pad, topY+74, W-pad*2, 86);
+    var hy=wrap(x, st(spec.headline||ST.client.nome_empresa||""), pad, topY+74, W-pad*2, 86);
     // sub
     x.fillStyle="#d6e6f5"; x.font="400 34px Inter, sans-serif";
-    var sy=wrap(x, spec.sub||"", pad, hy+14, W-pad*2-40, 46);
-    // chip de preço p/ produto (nunca inventa)
-    if(it.image_source==='cliente' || it.needs_photo){
+    var sy=wrap(x, st(spec.sub||""), pad, hy+14, W-pad*2-40, 46);
+    // chip de preço (preço real do briefing; nunca inventa)
+    if(spec.preco || it.image_source==='cliente' || it.image_source==='ia' || it.needs_photo){
       var pv = spec.preco ? spec.preco : "Valor a confirmar";
       x.font="700 28px Outfit, sans-serif"; var pw=x.measureText(pv).width+40;
       x.fillStyle="rgba(255,255,255,.14)"; roundRect(x,pad,sy+8,pw,56,14); x.fill();
