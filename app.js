@@ -317,6 +317,7 @@
     }
     async function postEditor(){
       mb.innerHTML='<div id="artwrap" style="background:var(--surface);border-radius:14px;padding:12px;text-align:center"><div class="muted" style="font-size:13px;padding:30px">Compondo a arte…</div></div>'+
+      '<div class="row" style="margin-top:10px;justify-content:center;gap:8px"><button class="btn ghost sm" id="genai">'+ic("zap")+' Gerar imagem com IA</button><span class="hint" id="aistat"></span></div>'+
       '<div class="field" style="margin-top:14px"><span>Legenda</span><textarea class="inp" id="leg">'+esc(it.legenda||"")+'</textarea></div>'+
       '<div class="field"><span>Data de publicação</span><input class="inp" id="dp" type="datetime-local" value="'+toLocalInput(it.publicar_em)+'"></div>'+
       '<div id="pmsg"></div>'+
@@ -327,6 +328,30 @@
       $("#artwrap").innerHTML='<img src="'+durl+'" style="max-width:320px;width:100%;border-radius:10px">';
       $("#baixar").href=durl;
       uploadArt(cv, it);
+      $("#genai").onclick=async function(){
+        $("#genai").disabled=true; $("#aistat").textContent="Gerando imagem… (pode levar ~30s)"; $("#pmsg").innerHTML="";
+        try{
+          var r=await SB.functions.invoke('ac-image',{body:{segmento:ST.client.segmento, cidade:ST.client.cidade, produto:(it.spec&&it.spec.headline)||it.quadro, quadro:it.quadro, quality:'medium'}});
+          if(r.error) throw new Error(r.error.message||'falha');
+          var d=r.data||{}; if(d.error) throw new Error(d.error);
+          var blob=await (await fetch('data:image/png;base64,'+d.b64)).blob();
+          var path=ST.client.id+'/scene-'+it.id+'.png';
+          var up=await SB.storage.from(C.supabase.bucket).upload(path, blob, {upsert:true, contentType:'image/png'});
+          var url=up.error?('data:image/png;base64,'+d.b64):SB.storage.from(C.supabase.bucket).getPublicUrl(path).data.publicUrl;
+          it.spec=Object.assign({}, it.spec||{}, {photo_url:url}); it.image_source='ia'; it.needs_photo=false; it._photo=null;
+          await SB.from('ac_content').update({spec:it.spec, image_source:'ia', needs_photo:false, status:(it.status==='foto'?'aguardando':it.status)}).eq('id',it.id);
+          var cv2=await composeAd(it); var durl2=cv2.toDataURL('image/png');
+          $("#artwrap").innerHTML='<img src="'+durl2+'" style="max-width:320px;width:100%;border-radius:10px">';
+          $("#baixar").href=durl2; uploadArt(cv2, it);
+          $("#aistat").textContent="";
+          $("#pmsg").innerHTML='<div class="ok-msg">Imagem gerada por IA aplicada.'+(/oferta|produto/i.test(it.quadro||"")?' <b>Ilustrativa</b> — para o produto exato, envie a foto real na aba Fotos.':'')+'</div>';
+        }catch(e){
+          $("#aistat").textContent="";
+          var m=String(e.message||e); if(/credit|billing|quota/i.test(m)) m="Sua conta OpenAI está sem créditos — adicione créditos em platform.openai.com pra gerar imagens.";
+          $("#pmsg").innerHTML='<div class="err-msg">'+esc(m)+'</div>';
+        }
+        $("#genai").disabled=false;
+      };
       $("#salvar").onclick=async function(){ await save(false); $("#pmsg").innerHTML='<div class="ok-msg">Salvo.</div>'; };
       $("#aprovar").onclick=async function(){ $("#aprovar").disabled=true; await save(true); close(); vDemandas($("#vbody")); };
       $("#ajuste").onclick=async function(){ var fb=prompt("O que ajustar neste post? (vira memória pra IA)"); if(fb===null)return; await SB.from('ac_content').update({status:'ajuste', feedback:fb, legenda:$("#leg").value, publicar_em:fromLocalInput($("#dp").value)}).eq('id',it.id); close(); vDemandas($("#vbody")); };
