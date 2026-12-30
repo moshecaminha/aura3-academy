@@ -21,15 +21,19 @@
   function st(s){return String(s==null?"":s).replace(/\s*[\u2014\u2013]\s*/g,", ").replace(/,\s*,/g,",").replace(/\s+/g," ").trim();}
   function modalHost(){ return $("#modal-host")||document.body.appendChild(Object.assign(document.createElement('div'),{id:'modal-host'})); }
   // briefing antes de gerar
-  function briefModal(cb){
+  function briefModal(cb, opts){
+    opts=opts||{};
+    var eyebrow=opts.eyebrow||'Briefing da semana', title=opts.title||'Conta pra agência o que você quer';
+    var intro=opts.intro||'Leva 30 segundos. A agência usa isso pra criar o conteúdo do seu jeito. Tudo opcional.';
+    var prodLabel=opts.prodLabel||'Quais produtos ou serviços entram essa semana?', cta=opts.cta||'Gerar conteúdo';
     var host=modalHost();
-    host.innerHTML='<div class="ovl"><div class="modal"><div class="mh"><div><div class="eyebrow">Briefing da semana</div><h3 class="h-md">Conta pra agência o que você quer</h3></div><button class="x" data-close>×</button></div><div class="mb">'+
-      '<p class="muted" style="font-size:13.5px;margin-bottom:10px">Leva 30 segundos. A agência usa isso pra criar o conteúdo do seu jeito. Tudo opcional.</p>'+
-      '<label class="field"><span>Quais produtos ou serviços entram essa semana?</span><textarea class="inp" id="bf-prod" placeholder="Ex.: combo café da manhã, bolo de pote, pão na chapa"></textarea></label>'+
+    host.innerHTML='<div class="ovl"><div class="modal"><div class="mh"><div><div class="eyebrow">'+esc(eyebrow)+'</div><h3 class="h-md">'+esc(title)+'</h3></div><button class="x" data-close>×</button></div><div class="mb">'+
+      '<p class="muted" style="font-size:13.5px;margin-bottom:10px">'+esc(intro)+'</p>'+
+      '<label class="field"><span>'+esc(prodLabel)+'</span><textarea class="inp" id="bf-prod" placeholder="Ex.: combo café da manhã, bolo de pote, pão na chapa"></textarea></label>'+
       '<label class="field"><span>Tem preço? Qual? (deixe em branco se não quiser mostrar)</span><input class="inp" id="bf-preco" placeholder="Ex.: R$ 39,90"></label>'+
       '<label class="field"><span>Alguma sugestão do que escrever?</span><textarea class="inp" id="bf-sug" placeholder="Uma frase, um tom ou uma chamada que você gosta"></textarea></label>'+
       '<label class="field"><span>Relato: o que você gostaria nos posts?</span><textarea class="inp" id="bf-relato" placeholder="Descreva a ideia, o clima, o que destacar"></textarea></label>'+
-      '<div class="row" style="justify-content:space-between;margin-top:8px"><button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="bf-go">Gerar conteúdo</button></div>'+
+      '<div class="row" style="justify-content:space-between;margin-top:8px"><button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="bf-go">'+esc(cta)+'</button></div>'+
       '</div></div></div>';
     var ovl=host.querySelector('.ovl'), close=function(){host.innerHTML="";};
     ovl.onclick=function(e){if(e.target===ovl)close();}; host.querySelectorAll("[data-close]").forEach(function(b){b.onclick=close;});
@@ -516,17 +520,17 @@
   /* ---------- PLANO DO ANO ---------- */
   async function vPlano(el){
     el.innerHTML='<div class="card"><div class="eyebrow">'+ic("flag")+' Plano do ano</div><h3 class="h-md" style="margin:6px 0 6px">Roteiro de 12 meses, pré-aprovado</h3><p class="muted" style="font-size:14px;max-width:62ch">A agência monta o planejamento do ano inteiro a partir do seu briefing: tema e campanha de cada mês, já com as 4 semanas. Você aprova uma vez e o conteúdo da semana sai sempre dentro dessa estratégia.</p><div class="row" style="margin-top:14px"><button class="btn primary" id="genyear">Gerar plano do ano</button><span class="hint" id="ystat"></span></div></div><div id="ybox" style="margin-top:16px"></div>';
-    function nomeMes(mo){ try{ var p=(mo.mes||"").split("-"); if(p.length===2) return new Date(+p[0],+p[1]-1,1).toLocaleDateString("pt-BR",{month:"long",year:"numeric"}); }catch(e){} return "Mês "+(mo.ordem||""); }
+    function nomeMes(mo){ try{ var p=(mo.mes||"").split("-"); if(p.length===2){ var s=new Date(+p[0],+p[1]-1,1).toLocaleDateString("pt-BR",{month:"long",year:"numeric"}); return s.charAt(0).toUpperCase()+s.slice(1); } }catch(e){} return "Mês "+(mo.ordem||""); }
     async function loadYear(){
       var q=await SB.from('ac_plan_month').select('*').eq('client_id',ST.client.id).not('ordem','is',null).order('ordem',{ascending:true});
       var ms=q.data||[];
       if(!ms.length){ $("#ybox").innerHTML=''; return; }
       var aprovado=ms.every(function(x){return x.aprovado;});
-      $("#ybox").innerHTML='<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><b style="font-family:var(--fdisp)">Seu ano, mês a mês</b>'+(aprovado?'<span class="chip cyan">'+ic("check")+' Aprovado</span>':'<button class="btn primary sm" id="apv">Aprovar plano do ano</button>')+'</div><div class="grid g4" style="margin-top:14px">'+ms.map(function(mo){return '<div class="card pad-sm" style="border:1px solid var(--line)"><div class="eyebrow" style="text-transform:capitalize">'+esc(nomeMes(mo))+'</div><div style="font-weight:700;font-size:13.5px;margin-top:4px">'+esc(mo.tema||"")+'</div><div class="muted" style="font-size:12px;margin-top:3px">'+esc(mo.campanha||"")+'</div></div>';}).join("")+'</div></div>';
+      $("#ybox").innerHTML='<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><b style="font-family:var(--fdisp)">Seu ano, mês a mês</b>'+(aprovado?'<span class="chip cyan">'+ic("check")+' Aprovado</span>':'<button class="btn primary sm" id="apv">Aprovar plano do ano</button>')+'</div><div class="grid g4" style="margin-top:14px">'+ms.map(function(mo){return '<div class="card pad-sm" style="border:1px solid var(--line)"><div class="eyebrow">'+esc(nomeMes(mo))+'</div><div style="font-weight:700;font-size:13.5px;margin-top:4px">'+esc(mo.tema||"")+'</div><div class="muted" style="font-size:12px;margin-top:3px">'+esc(mo.campanha||"")+'</div></div>';}).join("")+'</div></div>';
       var apv=$("#apv"); if(apv) apv.onclick=async function(){ apv.disabled=true; apv.textContent="Aprovando..."; await SB.from('ac_plan_month').update({aprovado:true}).eq('client_id',ST.client.id); loadYear(); };
     }
     loadYear();
-    $("#genyear").onclick=function(){ briefModal(async function(brief){ $("#genyear").disabled=true; $("#ystat").textContent="Montando os 12 meses... (pode levar ~20s)"; try{ var r=await SB.functions.invoke('ac-plan-year',{body:{brief:brief}}); if(r.error) throw new Error(r.error.message||'falha'); var d=r.data||{}; if(d.error) throw new Error(d.error); $("#ystat").textContent=""; loadYear(); }catch(e){ $("#ystat").textContent=""; var m=String(e.message||e); if(/credit|billing|quota/i.test(m)) m="Sua conta OpenAI está sem créditos."; alert("Erro ao gerar o plano do ano: "+m); } $("#genyear").disabled=false; }); };
+    $("#genyear").onclick=function(){ briefModal(async function(brief){ $("#genyear").disabled=true; $("#ystat").textContent="Montando os 12 meses... (pode levar ~20s)"; try{ var r=await SB.functions.invoke('ac-plan-year',{body:{brief:brief}}); if(r.error) throw new Error(r.error.message||'falha'); var d=r.data||{}; if(d.error) throw new Error(d.error); $("#ystat").textContent=""; loadYear(); }catch(e){ $("#ystat").textContent=""; var m=String(e.message||e); if(/credit|billing|quota/i.test(m)) m="Sua conta OpenAI está sem créditos."; alert("Erro ao gerar o plano do ano: "+m); } $("#genyear").disabled=false; }, {eyebrow:'Briefing do ano', title:'Conta pra agência o foco do seu ano', intro:'Leva 30 segundos. A agência usa isso para montar o planejamento dos 12 meses. Tudo opcional.', prodLabel:'Quais produtos ou serviços são o carro-chefe do negócio?', cta:'Gerar plano do ano'}); };
   }
 
   /* ---------- AGENDA (calendário) ---------- */
@@ -539,7 +543,7 @@
     var y=agMes.getFullYear(), m=agMes.getMonth();
     var startDow=new Date(y,m,1).getDay(), ndays=new Date(y,m+1,0).getDate();
     var byDay={}; items.forEach(function(it){ var d=new Date(it.publicar_em); if(d.getFullYear()===y&&d.getMonth()===m){ (byDay[d.getDate()]=byDay[d.getDate()]||[]).push(it); } });
-    var titulo=new Date(y,m,1).toLocaleDateString("pt-BR",{month:"long",year:"numeric"});
+    var titulo=new Date(y,m,1).toLocaleDateString("pt-BR",{month:"long",year:"numeric"}); titulo=titulo.charAt(0).toUpperCase()+titulo.slice(1);
     var wd=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
     var cellSt='min-height:88px;border:1px solid var(--line);border-radius:8px;padding:4px;background:var(--surface);overflow:hidden';
     var cells='';
@@ -548,7 +552,7 @@
       var posts=byDay[day]||[]; var hoje=(new Date().toDateString()===new Date(y,m,day).toDateString());
       cells+='<div style="'+cellSt+(hoje?';outline:2px solid var(--cyan)':'')+'"><div style="font-size:12px;font-weight:700;color:var(--muted)">'+day+'</div>'+posts.map(function(it){ var col=it.status==='aprovado'?'var(--ok)':(it.needs_photo?'#b8791f':'var(--accent-ink)'); return '<button class="cal-ev" data-id="'+it.id+'" style="display:block;width:100%;text-align:left;font-size:10.5px;line-height:1.2;padding:2px 4px;margin-top:3px;border-radius:4px;background:rgba(0,0,0,.04);border:none;border-left:3px solid '+col+';cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(it.titulo||it.quadro)+'</button>'; }).join("")+'</div>';
     }
-    el.innerHTML='<div class="card"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px"><button class="btn ghost sm" id="cal-prev">‹ anterior</button><b style="font-family:var(--fdisp);font-size:18px;text-transform:capitalize">'+titulo+'</b><button class="btn ghost sm" id="cal-next">próximo ›</button></div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">'+wd.map(function(w){return '<div style="text-align:center;font-size:11px;font-weight:700;color:var(--muted);padding-bottom:4px">'+w+'</div>';}).join("")+cells+'</div><p class="hint" style="margin-top:10px">Clique num post para ver a arte, editar a data ou aprovar. As datas vêm do plano ao gerar o conteúdo.</p></div>';
+    el.innerHTML='<div class="card"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px"><button class="btn ghost sm" id="cal-prev">‹ anterior</button><b style="font-family:var(--fdisp);font-size:18px">'+titulo+'</b><button class="btn ghost sm" id="cal-next">próximo ›</button></div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">'+wd.map(function(w){return '<div style="text-align:center;font-size:11px;font-weight:700;color:var(--muted);padding-bottom:4px">'+w+'</div>';}).join("")+cells+'</div><p class="hint" style="margin-top:10px">Clique num post para ver a arte, editar a data ou aprovar. As datas vêm do plano ao gerar o conteúdo.</p></div>';
     $("#cal-prev").onclick=function(){ agMes=new Date(y,m-1,1); renderCal(el,items); };
     $("#cal-next").onclick=function(){ agMes=new Date(y,m+1,1); renderCal(el,items); };
     el.querySelectorAll(".cal-ev").forEach(function(b){ b.onclick=function(){ openPost(items.find(function(x){return x.id===b.dataset.id;})); }; });
@@ -567,15 +571,27 @@
   /* ---------- CONFIG ---------- */
   function vConfig(el){
     var m=ST.client.memoria||{};
+    var nf=ST.client.notif||{email:true,whatsapp:false};
+    var cEmail=ST.client.email||(ST.session&&ST.session.user&&ST.session.user.email)||"";
+    var planoNome=(ST.plano&&ST.plano.nome)||ST.client.plano||"";
+    var canWa=/pro|growth|premium|plus|avan/i.test(planoNome);
+    var notifCard='<div class="card" style="margin-top:16px"><b style="font-family:var(--fdisp)">Notificações</b><p class="muted" style="font-size:13px;margin:6px 0 12px">A agência te avisa quando algo precisa de você: conteúdo da semana pronto, post esperando foto, plano do ano pra aprovar. Você escolhe por onde.</p>'+
+      '<label class="row" style="gap:10px;align-items:center;padding:8px 0"><input type="checkbox" id="nt-email"'+(nf.email!==false?" checked":"")+'><span style="font-size:14px"><b>E-mail</b>'+(cEmail?' <span class="muted">('+esc(cEmail)+')</span>':'')+'</span></label>'+
+      '<label class="row" style="gap:10px;align-items:center;padding:8px 0"><input type="checkbox" id="nt-wa"'+(nf.whatsapp&&canWa?" checked":"")+(canWa?"":" disabled")+'><span style="font-size:14px"><b>WhatsApp</b> '+(canWa?'':'<span class="muted">(disponível a partir do plano Pro)</span>')+'</span></label>'+
+      (canWa?'<label class="field" style="max-width:300px"><span>Número do WhatsApp (com DDD)</span><input class="inp" id="nt-wanum" placeholder="Ex.: 81 90000-0000" value="'+esc(ST.client.whatsapp||"")+'"></label>':'')+
+      '<div class="row" style="margin-top:10px;align-items:center;gap:12px"><button class="btn primary sm" id="nt-save">Salvar notificações</button><span class="hint" id="nt-stat"></span></div>'+
+      '<p class="hint" style="margin-top:10px">O e-mail entra no ar assim que o remetente aura3 for verificado, e o WhatsApp quando o provedor for conectado. Até lá, suas preferências já ficam salvas.</p></div>';
     var logoBox = ST.client.logo_url? '<div style="background:linear-gradient(135deg,#0a4f94,#012F63);border-radius:12px;padding:20px;text-align:center;max-width:300px"><img src="'+esc(ST.client.logo_url)+'" style="max-height:70px;max-width:80%"></div>' : '<p class="muted" style="font-size:14px">Sem logo definida.</p>';
     el.innerHTML='<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><b style="font-family:var(--fdisp)">Marca</b><p class="muted" style="font-size:13px;margin:6px 0 12px">Sua logo entra em todas as artes.</p></div><button class="btn ghost sm" id="re-brand">Trocar logo/marca</button></div>'+logoBox+
       '<div class="row" style="align-items:center;gap:10px;margin-top:12px"><span class="muted" style="font-size:13px">Cor da marca</span><span style="display:inline-block;width:26px;height:26px;border-radius:6px;border:1px solid var(--line);background:'+esc(ST.client.brand_color||"#00BBFE")+'"></span><span class="tnum" style="font-size:13px">'+esc(ST.client.brand_color||"#00BBFE")+'</span></div></div>'+
       '<div class="card" style="margin-top:16px"><b style="font-family:var(--fdisp)">Memória da empresa</b><p class="muted" style="font-size:13px;margin:6px 0 12px">A IA usa isto pra gerar o conteúdo.</p>'+
       '<div class="grid g2">'+Object.keys(m).filter(function(k){return m[k]&&k!=="logo_kind";}).map(function(k){return '<div class="card pad-sm"><div class="eyebrow">'+esc(k)+'</div><div style="font-size:13.5px;margin-top:4px;white-space:pre-wrap">'+esc(m[k])+'</div></div>';}).join("")+'</div>'+
       '<div class="row" style="margin-top:14px"><button class="btn ghost sm" id="re-ob">Refazer onboarding</button></div></div>'+
+      notifCard+
       '<div class="card" style="margin-top:16px"><b style="font-family:var(--fdisp)">Conexões e imagens (próxima fase)</b><p class="muted" style="font-size:14px;margin-top:8px">Instagram/TikTok (postagem automática), WhatsApp (receber fotos), banco licenciado de imagens e IA de fundo entram quando ligarmos as integrações e as chaves. Até lá: foto do cliente + tratamento + fundo de marca, e os aprovados saem em modo assistido.</p></div>';
     $("#re-brand").onclick=function(){ ST.client.brand_pronto=false; renderBrand(); };
     $("#re-ob").onclick=function(){obStep=0;obData={};renderOnboarding();};
+    var ntSave=$("#nt-save"); if(ntSave) ntSave.onclick=async function(){ var notif={email:$("#nt-email").checked, whatsapp: canWa && $("#nt-wa") && $("#nt-wa").checked}; var wa=canWa && $("#nt-wanum")? $("#nt-wanum").value.trim() : (ST.client.whatsapp||""); ntSave.disabled=true; $("#nt-stat").textContent="Salvando..."; try{ await SB.from('ac_clients').update({notif:notif, whatsapp:wa}).eq('id',ST.client.id); ST.client.notif=notif; ST.client.whatsapp=wa; $("#nt-stat").textContent="Salvo."; }catch(e){ $("#nt-stat").textContent="Erro ao salvar."; } ntSave.disabled=false; };
   }
 
 })();
