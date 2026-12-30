@@ -24,7 +24,8 @@
       window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments);};gtag("js",new Date());gtag("config",t.ga4_id);}
     if(t.meta_pixel_id){!function(f,b,e,v,n,t2,s2){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version="2.0";n.queue=[];t2=b.createElement(e);t2.async=!0;t2.src=v;s2=b.getElementsByTagName(e)[0];s2.parentNode.insertBefore(t2,s2)}(window,document,"script","https://connect.facebook.net/en_US/fbevents.js");fbq("init",t.meta_pixel_id);fbq("track","PageView");}
   }
-  function track(ev,data){ try{if(window.gtag)gtag("event",ev,data||{});if(window.fbq)fbq("trackCustom",ev,data||{});}catch(e){} }
+  var FB_STD={add_to_cart:"AddToCart",begin_checkout:"InitiateCheckout",click_whatsapp:"Lead",purchase:"Purchase"};
+  function track(ev,data){ try{ if(window.gtag)gtag("event",ev,data||{}); if(window.fbq){ if(FB_STD[ev])fbq("track",FB_STD[ev],data||{}); else fbq("trackCustom",ev,data||{}); } }catch(e){} }
   window.a3track=track;
 
   /* ---------- nav ---------- */
@@ -172,17 +173,18 @@
       body='<div class="card pad-sm" style="white-space:pre-wrap;font-size:13.5px;margin-bottom:14px">'+resumo+
         '\n\nPrimeiro pagamento: '+BRL(totals().primeiro)+(totals().mensal?("\nDepois: "+BRL(totals().mensal)+"/mês"):"")+'</div>'+
         '<div class="aviso" style="margin-bottom:14px"><b>Pagamento online ainda não está ligado.</b> Assim que o gateway (Pix/cartão/boleto) for configurado, o botão de pagar aparece aqui. Por enquanto, feche pelo WhatsApp — sem fingir aprovação.</div>'+
-        '<a class="btn primary block" href="'+waUrl("Quero contratar o aura3academy:\n"+resumo+"\n\nTotal do primeiro pagamento: "+BRL(totals().primeiro))+'" target="_blank" rel="noopener" data-close>Finalizar pelo WhatsApp</a>';
+        '<a class="btn primary block" id="wa-finalizar" href="'+waUrl("Quero contratar o aura3academy:\n"+resumo+"\n\nTotal do primeiro pagamento: "+BRL(totals().primeiro))+'" target="_blank" rel="noopener" data-close>Finalizar pelo WhatsApp</a>';
     }
     host.innerHTML='<div class="ovl" role="dialog" aria-modal="true"><div class="modal"><div class="mh"><div><div class="eyebrow">Checkout</div><h3 class="h-md">Revisar pedido</h3></div><button class="x" data-close>×</button></div><div class="mb">'+body+'</div></div></div>';
     var ovl=host.querySelector(".ovl");var close=function(){host.innerHTML="";};
     ovl.addEventListener("click",function(e){if(e.target===ovl)close();});
+    var wf=document.getElementById("wa-finalizar");if(wf)wf.addEventListener("click",function(){track("click_whatsapp",{etapa:"checkout",valor:totals().primeiro});});
     host.querySelectorAll("[data-close]").forEach(function(b){b.addEventListener("click",close);});
   }
   function pickLink(){
     var g=C.gateway.links||{},plano=cart.find(function(i){return i.kind==="plano";});
     if(cart.some(function(i){return i.id==="diagnostico";})&&g.diagnostico)return g.diagnostico;
-    if(plano&&g[plano.id+"_implantacao"])return g[plano.id+"_implantacao"];
+    if(plano){ if(g[plano.id+"_mensal"])return g[plano.id+"_mensal"]; if(g[plano.id+"_implantacao"])return g[plano.id+"_implantacao"]; }
     return "#planos";
   }
 

@@ -62,11 +62,15 @@ window.AURA3_CONFIG = {
   gateway: {
     provedor: "", // PREENCHER:"mercadopago" | "stripe" | "asaas" | ...
     // Links de pagamento diretos (mais simples p/ começar). Cole o link de cada produto:
+    // Para vender ASSINATURA: cole o link de assinatura recorrente (Mercado Pago) em *_mensal.
+    // O checkout usa o link *_mensal do plano; se vazio, cai no *_implantacao; se tudo vazio, fecha no WhatsApp.
     links: {
-      diagnostico: "", // PREENCHER:link de pagamento do diagnóstico (R$497)
-      start_implantacao: "",  start_mensal: "",
-      growth_implantacao: "", growth_mensal: "",
-      pro_implantacao: "",    pro_mensal: "",
+      diagnostico: "", // link de pagamento do diagnóstico (R$497)
+      start_implantacao: "",        start_mensal: "",
+      essencial497_implantacao: "", essencial497_mensal: "",
+      growth_implantacao: "",       growth_mensal: "",
+      pro_implantacao: "",          pro_mensal: "",
+      scale_implantacao: "",        scale_mensal: "",
     },
     // OU chave pública p/ checkout transparente (avançado):
     chave_publica: "", // PREENCHER (nunca coloque chave secreta aqui — é público)
