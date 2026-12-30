@@ -63,6 +63,7 @@
     if(!ST.client) return renderAuth();
     if(!ST.client.onboard_done) return renderOnboarding();
     if(!ST.client.brand_pronto) return renderBrand();
+    var hv=(location.hash||"").replace("#",""); if(hv&&NAV.some(function(n){return n[0]===hv;})) ST.view=hv;
     render();
   }
 
@@ -261,6 +262,15 @@
     ({comando:vComando,plano:vPlano,demandas:vDemandas,agenda:vAgenda,midia:vMidia,creditos:vCreditos,config:vConfig}[v])($("#vbody"));
   }
 
+  function syncCreditMini(){
+    if(!ST.client) return;
+    var c=(ST.plano&&ST.plano.creditos_mes)||1500, u=ST.client.creditos_usados||0, e=ST.client.creditos_extra||0, sal=Math.max(c-u,0)+e, pct=Math.min(100,Math.round(u/c*100));
+    var mini=document.querySelector('.cred-mini'); if(!mini) return;
+    var n=mini.querySelector('.tnum'); if(n) n.textContent=sal;
+    var bar=mini.querySelector('.bar > div'); if(bar) bar.style.width=pct+'%';
+    var h=mini.querySelector('.hint'); if(h) h.textContent=u+' / '+c+' do plano'+(e?(' · +'+e+' avulsos'):'');
+  }
+
   function reabastecerCard(d){
     return '<div class="card" style="border:1px solid var(--line);background:linear-gradient(135deg,#eaf7ff,#ffffff)">'+
       '<div class="eyebrow" style="color:var(--accent-ink)">'+ic("zap")+' Créditos</div>'+
@@ -289,7 +299,7 @@
         var extra = d.precisam_foto? ' <b>'+d.precisam_foto+'</b> post(s) estão esperando a foto real — vá em <a href="#midia" style="color:var(--accent-ink);font-weight:700">Fotos & catálogo</a>.':'';
         $("#gout").innerHTML='<div class="ok-msg">Pronto! '+(d.posts?d.posts.length:0)+' posts criados ('+esc(d.modo||'')+') · '+(d.custo||0)+' créditos. <a href="#demandas" style="color:var(--accent-ink);font-weight:700">Ver fila →</a>'+extra+'</div>';
         if(d.plano) $("#planobox").innerHTML=planoCard({tema:d.plano.tema,campanha:d.plano.campanha,semanas:d.plano.semanas});
-        await loadClient();
+        await loadClient(); syncCreditMini();
       }catch(e){ $("#gstat").textContent=""; $("#gout").innerHTML='<div class="err-msg">Erro ao gerar: '+esc(e.message||e)+'</div>'; }
       $("#gerar").disabled=false;
     }); };
@@ -304,7 +314,7 @@
   var COLS=[["foto","Precisa de foto"],["aguardando","Aguardando aprovação"],["ajuste","Ajuste pedido"],["aprovado","Aprovado"],["agendado","Agendado/Publicado"]];
   function dataHora(iso){ if(!iso)return ""; var d=new Date(iso); return d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})+" "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}); }
   async function vDemandas(el){
-    el.innerHTML='<p class="muted" style="font-size:14px;margin-bottom:14px">Cada post é real e salvo no banco. Abra para ver a arte com a sua marca, ajustar a data, aprovar ou pedir ajuste.</p><div id="kb">Carregando…</div>';
+    el.innerHTML='<div class="row" style="justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px"><p class="muted" style="font-size:14px;margin:0;max-width:62ch">Cada post é real e salvo no banco. Abra para ver a arte com a sua marca, ajustar a data, aprovar ou pedir ajuste.</p><span id="bulkwrap"></span></div><div id="kb">Carregando…</div>';
     var q=await SB.from('ac_content').select('*').eq('client_id',ST.client.id).order('created_at',{ascending:false});
     var items=q.data||[];
     if(!items.length){ $("#kb").innerHTML='<div class="empty card">Nenhum conteúdo ainda. Vá em <a href="#comando" style="color:var(--accent-ink);font-weight:700">Comando</a> e clique em “Gerar conteúdo da semana”.</div>'; return; }
@@ -313,6 +323,11 @@
         var badge = it.needs_photo? '<span class="demo-tag" style="background:rgba(255,176,32,.16);color:#b8791f">precisa de foto</span>' : '<span class="demo-tag" style="background:rgba(0,187,254,.14);color:var(--accent-ink)">'+esc(it.image_source==='cliente'?'foto real':(it.formato||'feed'))+'</span>';
         return '<button class="kc" data-id="'+it.id+'" style="width:100%;text-align:left;border:1px solid var(--line)"><div class="kc-t">'+esc(it.titulo||it.quadro)+'</div><div class="kc-m">'+esc(it.dia||"")+' · '+(it.publicar_em?dataHora(it.publicar_em):esc(it.quadro||""))+'</div><div class="kc-b">'+badge+'</div></button>';}).join("")+'</div>';}).join("")+'</div>';
     el.querySelectorAll("[data-id]").forEach(function(b){b.onclick=function(){openPost(items.find(function(x){return x.id===b.dataset.id;}));};});
+    var pend=items.filter(function(it){return (!it.status||it.status==='aguardando')&&!it.needs_photo;});
+    var bw=$("#bulkwrap");
+    if(bw&&pend.length){ bw.innerHTML='<button class="btn primary sm" id="aprovatodos">'+ic("check")+' Aprovar todos os pendentes ('+pend.length+')</button>';
+      $("#aprovatodos").onclick=async function(){ var b=$("#aprovatodos"); b.disabled=true; b.textContent='Aprovando...'; try{ await SB.from('ac_content').update({status:'aprovado', approved_at:new Date().toISOString()}).in('id',pend.map(function(x){return x.id;})); }catch(e){} vDemandas(el); };
+    }
   }
 
   /* ---------- POST (modal) ---------- */
@@ -581,7 +596,7 @@
       '<div class="row" style="margin-top:12px"><span class="hint" id="cr-stat"></span></div>'+
       '<p class="hint" style="margin-top:4px">O pagamento pelo Mercado Pago entra por fase. Por enquanto a compra credita na hora pra você testar.</p></div>'+
       '<div class="card" style="margin-top:16px"><b style="font-family:var(--fdisp)">Últimos lançamentos</b>'+((log.data||[]).length?('<table class="tbl"><tbody>'+(log.data||[]).map(function(l){return '<tr><td>'+esc(l.motivo||"")+'</td><td class="tnum" style="text-align:right;color:'+(l.delta<0?"var(--crit)":"var(--ok)")+'">'+(l.delta>0?"+":"")+l.delta+' cr</td><td style="text-align:right;color:var(--muted);font-size:12px">'+new Date(l.created_at).toLocaleDateString("pt-BR")+'</td></tr>';}).join("")+'</tbody></table>'):'<p class="muted" style="font-size:14px;margin-top:8px">Nada ainda.</p>')+'</div>';
-    el.querySelectorAll('.buy').forEach(function(b){ b.onclick=async function(){ var cr=b.dataset.cr; b.disabled=true; var old=b.textContent; b.textContent="Processando..."; try{ var r=await SB.functions.invoke('ac-credits',{body:{action:'buy',pack:b.dataset.pack}}); var d=r.data||{}; if(r.error||d.error) throw new Error((r.error&&r.error.message)||d.error); await loadClient(); await vCreditos(el); var s=$("#cr-stat"); if(s){ s.style.color="var(--ok)"; s.textContent="Pronto! "+cr+" créditos adicionados ao seu saldo."; } }catch(e){ b.disabled=false; b.textContent=old; var s=$("#cr-stat"); if(s){ s.style.color="var(--crit)"; s.textContent="Erro: "+(e.message||e); } } }; });
+    el.querySelectorAll('.buy').forEach(function(b){ b.onclick=async function(){ var cr=b.dataset.cr; b.disabled=true; var old=b.textContent; b.textContent="Processando..."; try{ var r=await SB.functions.invoke('ac-credits',{body:{action:'buy',pack:b.dataset.pack}}); var d=r.data||{}; if(r.error||d.error) throw new Error((r.error&&r.error.message)||d.error); await loadClient(); await vCreditos(el); syncCreditMini(); var s=$("#cr-stat"); if(s){ s.style.color="var(--ok)"; s.textContent="Pronto! "+cr+" créditos adicionados ao seu saldo."; } }catch(e){ b.disabled=false; b.textContent=old; var s=$("#cr-stat"); if(s){ s.style.color="var(--crit)"; s.textContent="Erro: "+(e.message||e); } } }; });
   }
   function tile(v,t,s){return '<div class="card center"><div style="font-family:var(--fdisp);font-weight:800;font-size:32px;color:var(--accent-ink)" class="tnum">'+v+'</div><div style="font-weight:600;font-size:14px;margin-top:2px">'+t+'</div><div class="hint">'+s+'</div></div>';}
 
