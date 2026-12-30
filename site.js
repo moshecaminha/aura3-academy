@@ -90,8 +90,10 @@
   function planFeatures(id){
     var f={
       start:["15 agentes de IA","Workflows essenciais","Memória da empresa","1 oferta · 1 canal principal","Treinamento de 2 horas","Suporte assíncrono","Atualizações enquanto assinante"],
-      growth:["Tudo do Start","Conteúdo e criativos mensais","Campanha Meta/Google preparada e otimizada","WhatsApp IA + CRM + follow-up","Relatório semanal","Reunião mensal"],
-      pro:["Tudo do Growth","Múltiplas ofertas e canais","Dashboard de funil","Testes contínuos (A/B)","Treinamento da equipe","Prioridade de suporte"]
+      essencial497:["Tudo do Start","Mais créditos de IA por mês","Conteúdo da semana sempre pronto","Planejamento do ano (12 meses)","Agenda e aprovação dos posts","Suporte por e-mail"],
+      growth:["Tudo do Essencial","Conteúdo e criativos mensais","Campanha Meta/Google preparada e otimizada","WhatsApp IA + CRM + follow-up","Relatório semanal","Reunião mensal"],
+      pro:["Tudo do Growth","Múltiplas ofertas e canais","Dashboard de funil","Testes contínuos (A/B)","Treinamento da equipe","Prioridade de suporte"],
+      scale:["Tudo do Pro","Profissional dedicado full-time na sua empresa","Terceirização de mão de obra pela aura3","Operação conduzida de ponta a ponta","Maior volume de créditos de IA","Prioridade máxima de suporte"]
     };return f[id]||[];
   }
 

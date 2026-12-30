@@ -31,9 +31,11 @@ window.AURA3_CONFIG = {
     diagnostico: { id: "diagnostico", nome: "Diagnóstico Máquina de Vendas", valor: 497, tipo: "unico",
       nota: "Valor abatido da implantação se fechar em até 7 dias." },
     planos: [
-      { id: "start",  nome: "aura3academy Start",  implantacao: 2997,  mensal: 497,  selo: "" },
-      { id: "growth", nome: "aura3academy Growth", implantacao: 7900,  mensal: 1997, selo: "Mais escolhido" },
-      { id: "pro",    nome: "aura3academy Pro",    implantacao: 14900, mensal: 4997, selo: "" },
+      { id: "start",        nome: "aura3academy Start",     implantacao: 2997,  mensal: 497,  selo: "" },
+      { id: "essencial497", nome: "aura3academy Essencial", implantacao: 4900,  mensal: 1297, selo: "" },
+      { id: "growth",       nome: "aura3academy Growth",    implantacao: 7900,  mensal: 2597, selo: "Mais escolhido" },
+      { id: "pro",          nome: "aura3academy Pro",       implantacao: 14900, mensal: 5997, selo: "" },
+      { id: "scale",        nome: "aura3academy Scale",     implantacao: 14900, mensal: 8779, selo: "Equipe dedicada" },
     ],
     addons: [
       { id: "sprint",      nome: "Sprint extra de oferta",            valor: 2997 },
