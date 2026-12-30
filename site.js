@@ -94,7 +94,7 @@
       essencial497:["Tudo do Start","Mais créditos de IA por mês","Conteúdo da semana sempre pronto","Planejamento do ano (12 meses)","Agenda e aprovação dos posts","Suporte por e-mail"],
       growth:["Tudo do Essencial","Conteúdo e criativos mensais","Campanha Meta/Google preparada e otimizada","WhatsApp IA + CRM + follow-up","Relatório semanal","Reunião mensal"],
       pro:["Tudo do Growth","Múltiplas ofertas e canais","Dashboard de funil","Testes contínuos (A/B)","Treinamento da equipe","Prioridade de suporte"],
-      scale:["Tudo do Pro","Profissional dedicado full-time na sua empresa","Terceirização de mão de obra pela aura3","Operação conduzida de ponta a ponta","Maior volume de créditos de IA","Prioridade máxima de suporte"]
+      scale:["Tudo do Pro","Operador de marketing dedicado full-time, tocando a sua agência de IA no dia a dia","Operação conduzida de ponta a ponta","Maior volume de créditos de IA","Outros perfis (designer, tráfego, sênior) sob negociação","Prioridade máxima de suporte"]
     };return f[id]||[];
   }
 

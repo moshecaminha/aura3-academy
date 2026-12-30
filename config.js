@@ -35,7 +35,7 @@ window.AURA3_CONFIG = {
       { id: "essencial497", nome: "aura3academy Essencial", implantacao: 1490, mensal: 1297, selo: "" },
       { id: "growth",       nome: "aura3academy Growth",    implantacao: 2490, mensal: 2597, selo: "Mais escolhido" },
       { id: "pro",          nome: "aura3academy Pro",       implantacao: 3990, mensal: 5997, selo: "" },
-      { id: "scale",        nome: "aura3academy Scale",     implantacao: 4990, mensal: 8779, selo: "Equipe dedicada" },
+      { id: "scale",        nome: "aura3academy Scale",     implantacao: 4990, mensal: 8779, selo: "Operador dedicado" },
     ],
     addons: [
       { id: "sprint",      nome: "Sprint extra de oferta",            valor: 2997 },
