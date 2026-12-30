@@ -234,7 +234,7 @@
   }
 
   /* ---------- SHELL ---------- */
-  var NAV=[["comando","compass","Comando da agência"],["demandas","board","Conteúdos & aprovação"],["agenda","calendar","Agenda"],["midia","palette","Fotos & catálogo"],["creditos","zap","Créditos"],["config","gear","Configurações"]];
+  var NAV=[["comando","compass","Comando da agência"],["plano","flag","Plano do ano"],["demandas","board","Conteúdos & aprovação"],["agenda","calendar","Agenda"],["midia","palette","Fotos & catálogo"],["creditos","zap","Créditos"],["config","gear","Configurações"]];
   function render(){
     var cota=(ST.plano&&ST.plano.creditos_mes)||1500, usados=ST.client.creditos_usados||0, pct=Math.min(100,Math.round(usados/cota*100));
     var emp=ST.client.nome_empresa||"Sua empresa";
@@ -253,7 +253,7 @@
     if(tog&&side){tog.onclick=function(){side.classList.toggle("open");};$(".app-nav").onclick=function(e){if(e.target.closest("a"))side.classList.remove("open");};}
     window.onhashchange=function(){var v=(location.hash||"#comando").replace("#","");ST.view=(NAV.some(function(n){return n[0]===v;})?v:"comando");render();};
     var v=ST.view; $("#vtitle").textContent=(NAV.find(function(n){return n[0]===v;})||[])[2]||"";
-    ({comando:vComando,demandas:vDemandas,agenda:vAgenda,midia:vMidia,creditos:vCreditos,config:vConfig}[v])($("#vbody"));
+    ({comando:vComando,plano:vPlano,demandas:vDemandas,agenda:vAgenda,midia:vMidia,creditos:vCreditos,config:vConfig}[v])($("#vbody"));
   }
 
   /* ---------- COMANDO ---------- */
@@ -513,14 +513,45 @@
   }
 
   /* ---------- AGENDA ---------- */
+  /* ---------- PLANO DO ANO ---------- */
+  async function vPlano(el){
+    el.innerHTML='<div class="card"><div class="eyebrow">'+ic("flag")+' Plano do ano</div><h3 class="h-md" style="margin:6px 0 6px">Roteiro de 12 meses, pré-aprovado</h3><p class="muted" style="font-size:14px;max-width:62ch">A agência monta o planejamento do ano inteiro a partir do seu briefing: tema e campanha de cada mês, já com as 4 semanas. Você aprova uma vez e o conteúdo da semana sai sempre dentro dessa estratégia.</p><div class="row" style="margin-top:14px"><button class="btn primary" id="genyear">Gerar plano do ano</button><span class="hint" id="ystat"></span></div></div><div id="ybox" style="margin-top:16px"></div>';
+    function nomeMes(mo){ try{ var p=(mo.mes||"").split("-"); if(p.length===2) return new Date(+p[0],+p[1]-1,1).toLocaleDateString("pt-BR",{month:"long",year:"numeric"}); }catch(e){} return "Mês "+(mo.ordem||""); }
+    async function loadYear(){
+      var q=await SB.from('ac_plan_month').select('*').eq('client_id',ST.client.id).not('ordem','is',null).order('ordem',{ascending:true});
+      var ms=q.data||[];
+      if(!ms.length){ $("#ybox").innerHTML=''; return; }
+      var aprovado=ms.every(function(x){return x.aprovado;});
+      $("#ybox").innerHTML='<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><b style="font-family:var(--fdisp)">Seu ano, mês a mês</b>'+(aprovado?'<span class="chip cyan">'+ic("check")+' Aprovado</span>':'<button class="btn primary sm" id="apv">Aprovar plano do ano</button>')+'</div><div class="grid g4" style="margin-top:14px">'+ms.map(function(mo){return '<div class="card pad-sm" style="border:1px solid var(--line)"><div class="eyebrow" style="text-transform:capitalize">'+esc(nomeMes(mo))+'</div><div style="font-weight:700;font-size:13.5px;margin-top:4px">'+esc(mo.tema||"")+'</div><div class="muted" style="font-size:12px;margin-top:3px">'+esc(mo.campanha||"")+'</div></div>';}).join("")+'</div></div>';
+      var apv=$("#apv"); if(apv) apv.onclick=async function(){ apv.disabled=true; apv.textContent="Aprovando..."; await SB.from('ac_plan_month').update({aprovado:true}).eq('client_id',ST.client.id); loadYear(); };
+    }
+    loadYear();
+    $("#genyear").onclick=function(){ briefModal(async function(brief){ $("#genyear").disabled=true; $("#ystat").textContent="Montando os 12 meses... (pode levar ~20s)"; try{ var r=await SB.functions.invoke('ac-plan-year',{body:{brief:brief}}); if(r.error) throw new Error(r.error.message||'falha'); var d=r.data||{}; if(d.error) throw new Error(d.error); $("#ystat").textContent=""; loadYear(); }catch(e){ $("#ystat").textContent=""; var m=String(e.message||e); if(/credit|billing|quota/i.test(m)) m="Sua conta OpenAI está sem créditos."; alert("Erro ao gerar o plano do ano: "+m); } $("#genyear").disabled=false; }); };
+  }
+
+  /* ---------- AGENDA (calendário) ---------- */
+  var agMes=new Date();
   async function vAgenda(el){
-    el.innerHTML='<p class="muted" style="font-size:14px;margin-bottom:14px">As datas são definidas automaticamente ao gerar o conteúdo. Clique num item para editar a data, a legenda ou aprovar.</p><div id="ag">Carregando…</div>';
-    var q=await SB.from('ac_content').select('*').eq('client_id',ST.client.id).not('publicar_em','is',null).order('publicar_em',{ascending:true});
-    var items=q.data||[];
-    if(!items.length){ $("#ag").innerHTML='<div class="empty card">Nada agendado ainda. Gere conteúdo no <a href="#comando" style="color:var(--accent-ink);font-weight:700">Comando</a>.</div>'; return; }
-    var groups={}; items.forEach(function(it){ var d=new Date(it.publicar_em); var k=d.toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long"}); (groups[k]=groups[k]||[]).push(it); });
-    $("#ag").innerHTML=Object.keys(groups).map(function(k){ return '<div class="card" style="margin-bottom:12px"><div class="eyebrow">'+esc(k)+'</div>'+groups[k].map(function(it){ var t=new Date(it.publicar_em).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}); var sc = it.status==='aprovado'?'var(--ok)':(it.needs_photo?'#b8791f':'var(--muted)'); return '<button class="row ag-it" data-id="'+it.id+'" style="width:100%;justify-content:space-between;text-align:left;padding:10px 4px;border-bottom:1px solid var(--line);align-items:center"><span><b style="font-family:var(--fdisp)">'+t+'</b> &nbsp; '+esc(it.titulo||it.quadro)+'</span><span class="demo-tag" style="background:rgba(0,0,0,.04);color:'+sc+'">'+esc(it.needs_photo?'precisa de foto':it.status||'aguardando')+'</span></button>'; }).join("")+'</div>'; }).join("");
-    el.querySelectorAll(".ag-it").forEach(function(b){ b.onclick=function(){ openPost(items.find(function(x){return x.id===b.dataset.id;})); }; });
+    var q=await SB.from('ac_content').select('*').eq('client_id',ST.client.id).not('publicar_em','is',null);
+    renderCal(el, q.data||[]);
+  }
+  function renderCal(el, items){
+    var y=agMes.getFullYear(), m=agMes.getMonth();
+    var startDow=new Date(y,m,1).getDay(), ndays=new Date(y,m+1,0).getDate();
+    var byDay={}; items.forEach(function(it){ var d=new Date(it.publicar_em); if(d.getFullYear()===y&&d.getMonth()===m){ (byDay[d.getDate()]=byDay[d.getDate()]||[]).push(it); } });
+    var titulo=new Date(y,m,1).toLocaleDateString("pt-BR",{month:"long",year:"numeric"});
+    var wd=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
+    var cellSt='min-height:88px;border:1px solid var(--line);border-radius:8px;padding:4px;background:var(--surface);overflow:hidden';
+    var cells='';
+    for(var i=0;i<startDow;i++) cells+='<div></div>';
+    for(var day=1;day<=ndays;day++){
+      var posts=byDay[day]||[]; var hoje=(new Date().toDateString()===new Date(y,m,day).toDateString());
+      cells+='<div style="'+cellSt+(hoje?';outline:2px solid var(--cyan)':'')+'"><div style="font-size:12px;font-weight:700;color:var(--muted)">'+day+'</div>'+posts.map(function(it){ var col=it.status==='aprovado'?'var(--ok)':(it.needs_photo?'#b8791f':'var(--accent-ink)'); return '<button class="cal-ev" data-id="'+it.id+'" style="display:block;width:100%;text-align:left;font-size:10.5px;line-height:1.2;padding:2px 4px;margin-top:3px;border-radius:4px;background:rgba(0,0,0,.04);border:none;border-left:3px solid '+col+';cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(it.titulo||it.quadro)+'</button>'; }).join("")+'</div>';
+    }
+    el.innerHTML='<div class="card"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px"><button class="btn ghost sm" id="cal-prev">‹ anterior</button><b style="font-family:var(--fdisp);font-size:18px;text-transform:capitalize">'+titulo+'</b><button class="btn ghost sm" id="cal-next">próximo ›</button></div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">'+wd.map(function(w){return '<div style="text-align:center;font-size:11px;font-weight:700;color:var(--muted);padding-bottom:4px">'+w+'</div>';}).join("")+cells+'</div><p class="hint" style="margin-top:10px">Clique num post para ver a arte, editar a data ou aprovar. As datas vêm do plano ao gerar o conteúdo.</p></div>';
+    $("#cal-prev").onclick=function(){ agMes=new Date(y,m-1,1); renderCal(el,items); };
+    $("#cal-next").onclick=function(){ agMes=new Date(y,m+1,1); renderCal(el,items); };
+    el.querySelectorAll(".cal-ev").forEach(function(b){ b.onclick=function(){ openPost(items.find(function(x){return x.id===b.dataset.id;})); }; });
   }
 
   /* ---------- CRÉDITOS ---------- */
