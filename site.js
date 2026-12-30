@@ -71,8 +71,8 @@
         return '<div class="plan'+(feat?" feat":"")+'">'+
           (p.selo?'<span class="pl-selo badge cyan">'+p.selo+'</span>':'')+
           '<div class="pname">'+p.nome+'</div>'+
-          '<div class="price"><span class="imp tnum">'+BRL(p.implantacao)+'</span> <span class="mo">implantação</span><br>'+
-          '<span class="mo">+ <b class="tnum">'+BRL(p.mensal)+'</b>/mês</span></div>'+
+          '<div class="price"><span class="imp tnum">'+BRL(p.mensal)+'</span> <span class="mo">/mês</span><br>'+
+          '<span class="mo">+ '+BRL(p.implantacao)+' de ativação única</span></div>'+
           '<ul>'+planFeatures(p.id).map(function(f){return "<li>"+f+"</li>";}).join("")+'</ul>'+
           '<button class="btn '+(feat?"primary":"dark")+' block" data-addplan="'+p.id+'">Adicionar ao carrinho</button>'+
           '</div>';
