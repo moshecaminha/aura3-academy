@@ -560,27 +560,72 @@
 
   /* ---------- AGENDA (calendário) ---------- */
   var agMes=new Date();
+  var AG_TIPOS=[["tarefa","Tarefa"],["evento","Evento"],["reuniao","Reunião"],["lembrete","Lembrete"]];
+  function agCor(t){ return t==="evento"?"#7c3aed":(t==="reuniao"?"var(--ok)":(t==="lembrete"?"#b8791f":"var(--accent-ink)")); }
+  function agTipoNome(t){ var f=AG_TIPOS.find(function(x){return x[0]===t;}); return f?f[1]:"Item"; }
   async function vAgenda(el){
-    var q=await SB.from('ac_content').select('*').eq('client_id',ST.client.id).not('publicar_em','is',null);
-    renderCal(el, q.data||[]);
+    el.innerHTML='<div class="card"><div class="muted" style="font-size:13px">Carregando…</div></div>';
+    var qp=await SB.from('ac_content').select('*').eq('client_id',ST.client.id).not('publicar_em','is',null);
+    var qa=await SB.from('ac_agenda').select('*').eq('client_id',ST.client.id);
+    renderCal(el, qp.data||[], qa.data||[]);
   }
-  function renderCal(el, items){
+  function renderCal(el, posts, agenda){
     var y=agMes.getFullYear(), m=agMes.getMonth();
     var startDow=new Date(y,m,1).getDay(), ndays=new Date(y,m+1,0).getDate();
-    var byDay={}; items.forEach(function(it){ var d=new Date(it.publicar_em); if(d.getFullYear()===y&&d.getMonth()===m){ (byDay[d.getDate()]=byDay[d.getDate()]||[]).push(it); } });
+    var byDay={}; function put(day,h){ (byDay[day]=byDay[day]||[]).push(h); }
+    posts.forEach(function(it){ var d=new Date(it.publicar_em); if(d.getFullYear()===y&&d.getMonth()===m){ var col=it.status==='aprovado'?'var(--ok)':(it.needs_photo?'#b8791f':'var(--accent-ink)'); put(d.getDate(), '<button class="cal-ev" data-id="'+it.id+'" style="display:block;width:100%;text-align:left;font-size:10.5px;line-height:1.2;padding:2px 4px;margin-top:3px;border-radius:4px;background:rgba(0,0,0,.04);border:none;border-left:3px solid '+col+';cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(it.titulo||it.quadro)+'</button>'); } });
+    agenda.forEach(function(it){ var d=new Date(it.quando); if(d.getFullYear()===y&&d.getMonth()===m){ var col=agCor(it.tipo); put(d.getDate(), '<button class="cal-ag" data-ag="'+it.id+'" style="display:block;width:100%;text-align:left;font-size:10.5px;line-height:1.2;padding:2px 4px;margin-top:3px;border-radius:4px;background:rgba(0,0,0,.03);border:none;border-left:3px solid '+col+';cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'+(it.feito?';opacity:.5;text-decoration:line-through':'')+'">'+esc(it.titulo)+'</button>'); } });
     var titulo=new Date(y,m,1).toLocaleDateString("pt-BR",{month:"long",year:"numeric"}); titulo=titulo.charAt(0).toUpperCase()+titulo.slice(1);
     var wd=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
     var cellSt='min-height:88px;border:1px solid var(--line);border-radius:8px;padding:4px;background:var(--surface);overflow:hidden';
     var cells='';
     for(var i=0;i<startDow;i++) cells+='<div></div>';
     for(var day=1;day<=ndays;day++){
-      var posts=byDay[day]||[]; var hoje=(new Date().toDateString()===new Date(y,m,day).toDateString());
-      cells+='<div style="'+cellSt+(hoje?';outline:2px solid var(--cyan)':'')+'"><div style="font-size:12px;font-weight:700;color:var(--muted)">'+day+'</div>'+posts.map(function(it){ var col=it.status==='aprovado'?'var(--ok)':(it.needs_photo?'#b8791f':'var(--accent-ink)'); return '<button class="cal-ev" data-id="'+it.id+'" style="display:block;width:100%;text-align:left;font-size:10.5px;line-height:1.2;padding:2px 4px;margin-top:3px;border-radius:4px;background:rgba(0,0,0,.04);border:none;border-left:3px solid '+col+';cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(it.titulo||it.quadro)+'</button>'; }).join("")+'</div>';
+      var hoje=(new Date().toDateString()===new Date(y,m,day).toDateString());
+      cells+='<div style="'+cellSt+(hoje?';outline:2px solid var(--cyan)':'')+'"><div style="font-size:12px;font-weight:700;color:var(--muted)">'+day+'</div>'+(byDay[day]||[]).join("")+'</div>';
     }
-    el.innerHTML='<div class="card"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px"><button class="btn ghost sm" id="cal-prev">‹ anterior</button><b style="font-family:var(--fdisp);font-size:18px">'+titulo+'</b><button class="btn ghost sm" id="cal-next">próximo ›</button></div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">'+wd.map(function(w){return '<div style="text-align:center;font-size:11px;font-weight:700;color:var(--muted);padding-bottom:4px">'+w+'</div>';}).join("")+cells+'</div><p class="hint" style="margin-top:10px">Clique num post para ver a arte, editar a data ou aprovar. As datas vêm do plano ao gerar o conteúdo.</p></div>';
-    $("#cal-prev").onclick=function(){ agMes=new Date(y,m-1,1); renderCal(el,items); };
-    $("#cal-next").onclick=function(){ agMes=new Date(y,m+1,1); renderCal(el,items); };
-    el.querySelectorAll(".cal-ev").forEach(function(b){ b.onclick=function(){ openPost(items.find(function(x){return x.id===b.dataset.id;})); }; });
+    el.innerHTML='<div class="card"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px"><div class="row" style="gap:8px;align-items:center"><button class="btn ghost sm" id="cal-prev">‹</button><b style="font-family:var(--fdisp);font-size:18px;min-width:170px;text-align:center">'+titulo+'</b><button class="btn ghost sm" id="cal-next">›</button></div><button class="btn primary sm" id="ag-add">+ Adicionar</button></div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">'+wd.map(function(w){return '<div style="text-align:center;font-size:11px;font-weight:700;color:var(--muted);padding-bottom:4px">'+w+'</div>';}).join("")+cells+'</div><p class="hint" style="margin-top:10px">Posts gerados entram automático. Use <b>+ Adicionar</b> para pôr tarefas, reuniões, eventos e lembretes. Clique em qualquer item para abrir.</p></div>';
+    $("#cal-prev").onclick=function(){ agMes=new Date(y,m-1,1); renderCal(el,posts,agenda); };
+    $("#cal-next").onclick=function(){ agMes=new Date(y,m+1,1); renderCal(el,posts,agenda); };
+    $("#ag-add").onclick=function(){ agModal(function(){ vAgenda(el); }); };
+    el.querySelectorAll(".cal-ev").forEach(function(b){ b.onclick=function(){ openPost(posts.find(function(x){return x.id===b.dataset.id;})); }; });
+    el.querySelectorAll(".cal-ag").forEach(function(b){ b.onclick=function(){ agItemModal(agenda.find(function(x){return x.id===b.dataset.ag;}), function(){ vAgenda(el); }); }; });
+  }
+  function agModal(cb){
+    var host=modalHost();
+    host.innerHTML='<div class="ovl"><div class="modal"><div class="mh"><div><div class="eyebrow">Agenda</div><h3 class="h-md">Adicionar à agenda</h3></div><button class="x" data-close>×</button></div><div class="mb">'+
+      '<label class="field"><span>O que é</span><input class="inp" id="ag-tit" placeholder="Ex.: Reunião com cliente, gravar vídeo, pagar fornecedor"></label>'+
+      '<label class="field"><span>Tipo</span><select class="inp" id="ag-tipo">'+AG_TIPOS.map(function(t){return '<option value="'+t[0]+'">'+t[1]+'</option>';}).join("")+'</select></label>'+
+      '<label class="field"><span>Quando</span><input class="inp" id="ag-when" type="datetime-local"></label>'+
+      '<label class="field"><span>Nota (opcional)</span><textarea class="inp" id="ag-nota" placeholder="Detalhes, link, responsável"></textarea></label>'+
+      '<div id="ag-msg"></div>'+
+      '<div class="row" style="justify-content:flex-end;margin-top:8px;gap:8px"><button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="ag-save">Adicionar</button></div>'+
+      '</div></div></div>';
+    var close=function(){host.innerHTML="";};
+    host.querySelector('.ovl').onclick=function(e){if(e.target===this)close();};
+    host.querySelectorAll('[data-close]').forEach(function(b){b.onclick=close;});
+    $("#ag-when").value=toLocalInput(new Date(new Date().setHours(9,0,0,0)));
+    $("#ag-save").onclick=async function(){
+      var titulo=$("#ag-tit").value.trim(); if(!titulo){ $("#ag-msg").innerHTML='<div class="err-msg">Dê um nome ao item.</div>'; return; }
+      var when=fromLocalInput($("#ag-when").value); if(!when){ $("#ag-msg").innerHTML='<div class="err-msg">Escolha a data e a hora.</div>'; return; }
+      $("#ag-save").disabled=true;
+      var r=await SB.from('ac_agenda').insert({client_id:ST.client.id, titulo:titulo, tipo:$("#ag-tipo").value, quando:when, nota:$("#ag-nota").value||null}).select();
+      if(r.error){ $("#ag-save").disabled=false; $("#ag-msg").innerHTML='<div class="err-msg">Erro: '+esc(r.error.message)+'</div>'; return; }
+      close(); if(cb)cb();
+    };
+  }
+  function agItemModal(it, cb){
+    if(!it) return; var host=modalHost();
+    host.innerHTML='<div class="ovl"><div class="modal"><div class="mh"><div><div class="eyebrow" style="color:'+agCor(it.tipo)+'">'+esc(agTipoNome(it.tipo))+'</div><h3 class="h-md">'+esc(it.titulo)+'</h3></div><button class="x" data-close>×</button></div><div class="mb">'+
+      '<p class="muted" style="font-size:13.5px">'+esc(dataHora(it.quando))+(it.feito?' · concluído':'')+'</p>'+
+      (it.nota?'<p style="font-size:14px;margin-top:10px;white-space:pre-wrap">'+esc(it.nota)+'</p>':'')+
+      '<div class="row" style="justify-content:space-between;margin-top:18px"><button class="btn ghost sm" id="ag-del" style="color:var(--crit)">Excluir</button><button class="btn primary sm" id="ag-done">'+(it.feito?'Reabrir':'Marcar como feito')+'</button></div>'+
+      '</div></div></div>';
+    var close=function(){host.innerHTML="";};
+    host.querySelector('.ovl').onclick=function(e){if(e.target===this)close();};
+    host.querySelectorAll('[data-close]').forEach(function(b){b.onclick=close;});
+    $("#ag-done").onclick=async function(){ $("#ag-done").disabled=true; await SB.from('ac_agenda').update({feito:!it.feito}).eq('id',it.id); close(); if(cb)cb(); };
+    $("#ag-del").onclick=async function(){ $("#ag-del").disabled=true; await SB.from('ac_agenda').delete().eq('id',it.id); close(); if(cb)cb(); };
   }
 
   /* ---------- CRÉDITOS ---------- */
