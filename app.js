@@ -241,13 +241,14 @@
   var NAV=[["comando","compass","Comando da agência"],["plano","flag","Plano do ano"],["demandas","board","Conteúdos & aprovação"],["agenda","calendar","Agenda"],["midia","palette","Fotos & catálogo"],["creditos","zap","Créditos"],["config","gear","Configurações"]];
   function render(){
     var cota=(ST.plano&&ST.plano.creditos_mes)||1500, usados=ST.client.creditos_usados||0, pct=Math.min(100,Math.round(usados/cota*100));
+    var extra=ST.client.creditos_extra||0, saldo=Math.max(cota-usados,0)+extra;
     var emp=ST.client.nome_empresa||"Sua empresa";
     app.innerHTML=
     '<div class="demo-banner"><span class="demo-tag">'+ic("bot")+'</span> &nbsp;Núcleo <b>ativo</b>: gerar, enviar foto, compor e aprovar funcionam de verdade. Publicação automática entra por fases.</div>'+
     '<div style="display:grid;grid-template-columns:248px 1fr;min-height:calc(100vh - 36px)">'+
       '<aside class="app-side"><div style="padding:18px 18px 10px">'+logo(false)+'</div>'+
         '<nav class="app-nav">'+NAV.map(function(n){return '<a href="#'+n[0]+'" class="'+(ST.view===n[0]?"active":"")+'">'+ic(n[1])+n[2]+'</a>';}).join("")+'</nav>'+
-        '<div class="app-side-foot"><div class="cred-mini"><div class="row" style="justify-content:space-between"><b style="font-family:var(--fdisp);font-size:13px">Créditos AURA</b><span class="tnum" style="font-size:13px">'+(cota-usados)+'</span></div><div class="bar"><div style="width:'+pct+'%"></div></div><div class="hint" style="margin-top:4px">'+usados+' / '+cota+' usados</div></div>'+
+        '<div class="app-side-foot"><div class="cred-mini"><div class="row" style="justify-content:space-between"><b style="font-family:var(--fdisp);font-size:13px">Créditos AURA</b><span class="tnum" style="font-size:13px">'+saldo+'</span></div><div class="bar"><div style="width:'+pct+'%"></div></div><div class="hint" style="margin-top:4px">'+usados+' / '+cota+' do plano'+(extra?(' · +'+extra+' avulsos'):'')+'</div></div>'+
           '<button class="link" id="sair" style="color:var(--accent-ink);display:block;margin-top:10px;font-size:13px">Sair</button></div>'+
       '</aside>'+
       '<main class="app-main"><div class="app-top"><button class="burger" id="side-toggle">'+(window.ICON?window.ICON.menu:"")+'</button><h1 class="h-md" id="vtitle"></h1><div style="flex:1"></div><span class="chip cyan">Plano '+esc((ST.plano&&ST.plano.nome)||ST.client.plano)+'</span><span class="chip">'+ic("user")+' '+esc(emp)+'</span></div><div class="app-body" id="vbody"></div></main>'+
@@ -258,6 +259,14 @@
     window.onhashchange=function(){var v=(location.hash||"#comando").replace("#","");ST.view=(NAV.some(function(n){return n[0]===v;})?v:"comando");render();};
     var v=ST.view; $("#vtitle").textContent=(NAV.find(function(n){return n[0]===v;})||[])[2]||"";
     ({comando:vComando,plano:vPlano,demandas:vDemandas,agenda:vAgenda,midia:vMidia,creditos:vCreditos,config:vConfig}[v])($("#vbody"));
+  }
+
+  function reabastecerCard(d){
+    return '<div class="card" style="border:1px solid var(--line);background:linear-gradient(135deg,#eaf7ff,#ffffff)">'+
+      '<div class="eyebrow" style="color:var(--accent-ink)">'+ic("zap")+' Créditos</div>'+
+      '<h3 class="h-md" style="margin:8px 0 6px">Agora você está precisando reabastecer seus créditos, vamos lá?</h3>'+
+      '<p class="muted" style="font-size:14px;max-width:54ch">Essa geração usa cerca de <b>'+(d&&d.custo||180)+' créditos</b> e o seu saldo é de <b>'+(d&&d.saldo||0)+'</b>. Escolha um pacote e já volta a gerar.</p>'+
+      '<div class="row" style="margin-top:14px"><a class="btn primary" href="#creditos">Reabastecer créditos →</a></div></div>';
   }
 
   /* ---------- COMANDO ---------- */
@@ -274,6 +283,7 @@
         var r=await SB.functions.invoke('ac-generate',{body:{tipo:'semana', brief:brief}});
         if(r.error){ throw new Error(r.error.message||'falha'); }
         var d=r.data||{};
+        if(d.reabastecer){ $("#gstat").textContent=""; $("#gout").innerHTML=reabastecerCard(d); $("#gerar").disabled=false; return; }
         if(d.error){ $("#gstat").textContent=""; $("#gout").innerHTML='<div class="err-msg">'+esc(d.error)+'</div>'; $("#gerar").disabled=false; return; }
         $("#gstat").textContent="";
         var extra = d.precisam_foto? ' <b>'+d.precisam_foto+'</b> post(s) estão esperando a foto real — vá em <a href="#midia" style="color:var(--accent-ink);font-weight:700">Fotos & catálogo</a>.':'';
@@ -560,11 +570,18 @@
 
   /* ---------- CRÉDITOS ---------- */
   async function vCreditos(el){
-    var cota=(ST.plano&&ST.plano.creditos_mes)||1500, usados=ST.client.creditos_usados||0, rest=cota-usados, pct=Math.round(usados/cota*100);
+    var cota=(ST.plano&&ST.plano.creditos_mes)||1500, usados=ST.client.creditos_usados||0, extra=ST.client.creditos_extra||0;
+    var rest=Math.max(cota-usados,0), saldo=rest+extra, pct=Math.min(100,Math.round(usados/cota*100));
     var log=await SB.from('ac_credit_log').select('*').eq('client_id',ST.client.id).order('created_at',{ascending:false}).limit(10);
-    el.innerHTML='<div class="grid g3" style="margin-bottom:18px">'+tile(rest,"Créditos restantes","este ciclo")+tile(cota,"Cota do plano","créditos/mês")+tile(pct+"%","Consumo","da cota")+'</div>'+
-      '<div class="card"><b style="font-family:var(--fdisp)">Últimos lançamentos</b>'+((log.data||[]).length?('<table class="tbl"><tbody>'+(log.data||[]).map(function(l){return '<tr><td>'+esc(l.motivo||"")+'</td><td class="tnum" style="text-align:right;color:'+(l.delta<0?"var(--crit)":"var(--ok)")+'">'+l.delta+' cr</td><td style="text-align:right;color:var(--muted);font-size:12px">'+new Date(l.created_at).toLocaleDateString("pt-BR")+'</td></tr>';}).join("")+'</tbody></table>'):'<p class="muted" style="font-size:14px;margin-top:8px">Nada ainda.</p>')+'</div>'+
-      '<div class="card" style="margin-top:16px"><b style="font-family:var(--fdisp)">Como funciona</b><p class="muted" style="font-size:14px;margin-top:8px">Cada geração consome créditos AURA. A cobrança real e os pacotes extras entram quando ligarmos o pagamento. A medição por IA entra quando a chave for plugada.</p></div>';
+    var packs=[['p100',100,'9,90'],['p300',300,'26,90'],['p600',600,'49,90'],['p1500',1500,'109,90',true],['p5000',5000,'299,00']];
+    function perc(cr,preco){ var v=parseFloat(preco.replace('.','').replace(',','.')); return 'R$ '+(v/cr).toFixed(2).replace('.',',')+' por crédito'; }
+    el.innerHTML='<div class="grid g3" style="margin-bottom:18px">'+tile(saldo,"Créditos disponíveis","plano + avulso")+tile(rest,"Do plano","restam este ciclo")+tile(extra,"Avulsos","comprados")+'</div>'+
+      '<div class="card"><div class="row" style="justify-content:space-between;align-items:baseline"><b style="font-family:var(--fdisp)">Reabastecer créditos</b><span class="hint">quanto maior o pacote, menor o preço por crédito</span></div>'+
+      '<div class="grid g3" style="margin-top:14px">'+packs.map(function(pk){ return '<div class="card pad-sm" style="border:1px solid '+(pk[3]?"var(--accent-ink)":"var(--line)")+';position:relative">'+(pk[3]?'<span class="chip cyan" style="position:absolute;top:-10px;right:10px">melhor valor</span>':'')+'<div style="font-family:var(--fdisp);font-weight:800;font-size:28px;color:var(--accent-ink)">'+pk[1]+' <span style="font-size:14px;color:var(--muted);font-weight:600">créditos</span></div><div style="font-weight:700;font-size:20px;margin-top:4px">R$ '+pk[2]+'</div><div class="hint">'+perc(pk[1],pk[2])+'</div><button class="btn primary sm buy" data-pack="'+pk[0]+'" data-cr="'+pk[1]+'" style="margin-top:12px;width:100%">Comprar</button></div>'; }).join("")+'</div>'+
+      '<div class="row" style="margin-top:12px"><span class="hint" id="cr-stat"></span></div>'+
+      '<p class="hint" style="margin-top:4px">O pagamento pelo Mercado Pago entra por fase. Por enquanto a compra credita na hora pra você testar.</p></div>'+
+      '<div class="card" style="margin-top:16px"><b style="font-family:var(--fdisp)">Últimos lançamentos</b>'+((log.data||[]).length?('<table class="tbl"><tbody>'+(log.data||[]).map(function(l){return '<tr><td>'+esc(l.motivo||"")+'</td><td class="tnum" style="text-align:right;color:'+(l.delta<0?"var(--crit)":"var(--ok)")+'">'+(l.delta>0?"+":"")+l.delta+' cr</td><td style="text-align:right;color:var(--muted);font-size:12px">'+new Date(l.created_at).toLocaleDateString("pt-BR")+'</td></tr>';}).join("")+'</tbody></table>'):'<p class="muted" style="font-size:14px;margin-top:8px">Nada ainda.</p>')+'</div>';
+    el.querySelectorAll('.buy').forEach(function(b){ b.onclick=async function(){ var cr=b.dataset.cr; b.disabled=true; var old=b.textContent; b.textContent="Processando..."; try{ var r=await SB.functions.invoke('ac-credits',{body:{action:'buy',pack:b.dataset.pack}}); var d=r.data||{}; if(r.error||d.error) throw new Error((r.error&&r.error.message)||d.error); await loadClient(); await vCreditos(el); var s=$("#cr-stat"); if(s){ s.style.color="var(--ok)"; s.textContent="Pronto! "+cr+" créditos adicionados ao seu saldo."; } }catch(e){ b.disabled=false; b.textContent=old; var s=$("#cr-stat"); if(s){ s.style.color="var(--crit)"; s.textContent="Erro: "+(e.message||e); } } }; });
   }
   function tile(v,t,s){return '<div class="card center"><div style="font-family:var(--fdisp);font-weight:800;font-size:32px;color:var(--accent-ink)" class="tnum">'+v+'</div><div style="font-weight:600;font-size:14px;margin-top:2px">'+t+'</div><div class="hint">'+s+'</div></div>';}
 
