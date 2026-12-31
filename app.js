@@ -441,7 +441,23 @@
       };
       $("#salvar").onclick=async function(){ await save(false); $("#pmsg").innerHTML='<div class="ok-msg">Salvo.</div>'; };
       $("#aprovar").onclick=async function(){ $("#aprovar").disabled=true; await save(true); close(); vDemandas($("#vbody")); };
-      $("#ajuste").onclick=async function(){ var fb=prompt("O que ajustar neste post? (vira memória pra IA)"); if(fb===null)return; await SB.from('ac_content').update({status:'ajuste', feedback:fb, legenda:$("#leg").value, publicar_em:fromLocalInput($("#dp").value)}).eq('id',it.id); close(); vDemandas($("#vbody")); };
+      $("#ajuste").onclick=async function(){
+        var fb=prompt("O que você quer ajustar nesta peça? O agente refaz na hora.\n\nEx: deixa a chamada mais forte · troca a foto por algo mais claro · escreve a legenda mais curta · tira o preço");
+        if(fb===null)return; fb=(fb||"").trim(); if(!fb)return;
+        // guarda legenda/data que o cliente possa ter mexido antes de ajustar
+        try{ await SB.from('ac_content').update({legenda:$("#leg").value, publicar_em:fromLocalInput($("#dp").value)}).eq('id',it.id); it.legenda=$("#leg").value; }catch(_){ }
+        var btn=$("#ajuste"); btn.disabled=true; btn.textContent="Ajustando…"; $("#pmsg").innerHTML='<div class="muted" style="font-size:13px">O agente está refazendo a peça com o seu pedido… se mexer na imagem pode levar ~30s.</div>';
+        try{
+          var r=await SB.functions.invoke('ac-adjust',{body:{id:it.id, feedback:fb}});
+          var d=r.data||{};
+          if(d.reabastecer){ $("#pmsg").innerHTML=reabastecerCard(d); btn.disabled=false; btn.textContent="Pedir ajuste"; return; }
+          if(r.error||d.error) throw new Error((r.error&&r.error.message)||d.error);
+          it.spec=d.spec||it.spec; if(typeof d.legenda==='string') it.legenda=d.legenda; if(d.spec&&d.spec.image_source) it.image_source=d.spec.image_source; it.status='aguardando'; it._photo=null;
+          await loadClient(); syncCreditMini();
+          await postEditor();
+          var pm=$("#pmsg"); if(pm) pm.innerHTML='<div class="ok-msg">Ajuste aplicado'+(d.regenerou_imagem?' com nova imagem':'')+' ('+(d.custo||0)+' créditos). Confira acima e, se gostou, é só Aprovar.</div>';
+        }catch(e){ var pm2=$("#pmsg"); if(pm2) pm2.innerHTML='<div class="err-msg">Não consegui ajustar: '+esc(e.message||e)+'</div>'; var b=$("#ajuste"); if(b){ b.disabled=false; b.textContent="Pedir ajuste"; } }
+      };
       async function save(aprovar){
         var upd={legenda:$("#leg").value, publicar_em:fromLocalInput($("#dp").value), arte_url:it.arte_url||null};
         if(aprovar){ upd.status='aprovado'; upd.approved_at=new Date().toISOString(); }
