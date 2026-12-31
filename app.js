@@ -308,12 +308,13 @@
         if(d.reabastecer){ $("#ag-msg").innerHTML=reabastecerCard(d); sb.disabled=false; return; }
         if(r.error||d.error) throw new Error((r.error&&r.error.message)||d.error);
         bubble('agent', d.resposta||'(sem resposta)'); hist.push({role:'assistant',content:d.resposta||''}); syncCreditMini();
+        if(d.acao){ var dest={conteudo:['demandas','Ver em Conteúdos & aprovação'],agenda:['agenda','Ver na Agenda'],plano:['plano','Ver o Plano do ano']}[d.acao]; if(dest){ var c=$("#ag-chat"); var n=document.createElement('div'); n.style.cssText='align-self:flex-start;max-width:90%;background:rgba(0,187,254,.10);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:13px'; n.innerHTML='<b style="color:var(--ok)">'+ic("check")+' Executado</b> <a href="#'+dest[0]+'" style="color:var(--accent-ink);font-weight:600;text-decoration:underline;margin-left:4px">'+dest[1]+' →</a>'; c.appendChild(n); c.scrollTop=c.scrollHeight; n.querySelector('a').onclick=function(){ close(); }; } try{ loadClient(); }catch(_){ } }
       }catch(e){ try{typing.remove();}catch(_){ } bubble('agent','Tive um problema agora: '+(e.message||e)); }
       sb.disabled=false; inp.focus();
     }
     $("#ag-send").onclick=send;
     $("#ag-in").addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); send(); } });
-    bubble('agent','Oi! Sou o '+a.nm+'. '+a.missao+' Como posso ajudar a sua empresa?');
+    bubble('agent','Oi! Sou o '+a.nm+'. '+a.missao+' Posso te dar ideias ou já executar de verdade (gerar a semana de posts, agendar algo, montar o plano). É só pedir.');
   }
 
   /* ---------- COMANDO ---------- */
