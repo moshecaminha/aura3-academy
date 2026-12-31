@@ -338,6 +338,7 @@
         var extra = d.precisam_foto? ' <b>'+d.precisam_foto+'</b> post(s) estão esperando a foto real — vá em <a href="#midia" style="color:var(--accent-ink);font-weight:700">Fotos & catálogo</a>.':'';
         $("#gout").innerHTML='<div class="ok-msg">Pronto! '+(d.posts?d.posts.length:0)+' posts criados ('+esc(d.modo||'')+') · '+(d.custo||0)+' créditos. <a href="#demandas" style="color:var(--accent-ink);font-weight:700">Ver fila →</a>'+extra+'</div>';
         if(d.plano) $("#planobox").innerHTML=planoCard({tema:d.plano.tema,campanha:d.plano.campanha,semanas:d.plano.semanas});
+        try{ var pids=(d.posts||[]).map(function(p){return p.id;}).filter(Boolean); if(pids.length) await SB.from('ac_content').update({origem:'Motor semanal'}).in('id',pids); }catch(_){ }
         await loadClient(); syncCreditMini();
       }catch(e){ $("#gstat").textContent=""; $("#gout").innerHTML='<div class="err-msg">Erro ao gerar: '+esc(e.message||e)+'</div>'; }
       $("#gerar").disabled=false;
@@ -360,7 +361,8 @@
     var by={}; COLS.forEach(function(c){by[c[0]]=[];}); items.forEach(function(it){var st=it.status||"aguardando"; if(st==="publicado")st="agendado"; (by[st]||(by["aguardando"])).push(it);});
     $("#kb").innerHTML='<div class="kanban">'+COLS.map(function(c){return '<div class="kcol"><div class="kh">'+c[1]+' <span class="kct">'+(by[c[0]]||[]).length+'</span></div>'+(by[c[0]]||[]).map(function(it){
         var badge = it.needs_photo? '<span class="demo-tag" style="background:rgba(255,176,32,.16);color:#b8791f">precisa de foto</span>' : '<span class="demo-tag" style="background:rgba(0,187,254,.14);color:var(--accent-ink)">'+esc(it.image_source==='cliente'?'foto real':(it.formato||'feed'))+'</span>';
-        return '<button class="kc" data-id="'+it.id+'" style="width:100%;text-align:left;border:1px solid var(--line)"><div class="kc-t">'+esc(it.titulo||it.quadro)+'</div><div class="kc-m">'+esc(it.dia||"")+' · '+(it.publicar_em?dataHora(it.publicar_em):esc(it.quadro||""))+'</div><div class="kc-b">'+badge+'</div></button>';}).join("")+'</div>';}).join("")+'</div>';
+        var orig = it.origem? '<span class="demo-tag" style="background:rgba(10,20,40,.05);color:var(--ink);border:1px solid var(--line)" title="Como foi criado">'+ic("bot")+' '+esc(it.origem)+'</span>' : '';
+        return '<button class="kc" data-id="'+it.id+'" style="width:100%;text-align:left;border:1px solid var(--line)"><div class="kc-t">'+esc(it.titulo||it.quadro)+'</div><div class="kc-m">'+esc(it.dia||"")+' · '+(it.publicar_em?dataHora(it.publicar_em):esc(it.quadro||""))+'</div><div class="kc-b" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'+badge+orig+'</div></button>';}).join("")+'</div>';}).join("")+'</div>';
     el.querySelectorAll("[data-id]").forEach(function(b){b.onclick=function(){openPost(items.find(function(x){return x.id===b.dataset.id;}));};});
     var pend=items.filter(function(it){return (!it.status||it.status==='aguardando')&&!it.needs_photo;});
     var bw=$("#bulkwrap");
@@ -373,7 +375,7 @@
   async function openPost(it){
     var host=$("#modal-host")||document.body.appendChild(Object.assign(document.createElement('div'),{id:'modal-host'}));
     var needPhoto = it.needs_photo && !(it.spec&&it.spec.photo_url) && !it._photo;
-    host.innerHTML='<div class="ovl"><div class="modal"><div class="mh"><div><div class="eyebrow">'+esc(it.quadro||"")+' · '+esc(it.formato||"feed")+'</div><h3 class="h-md">'+esc(it.titulo||"")+'</h3></div><button class="x" data-close>×</button></div><div class="mb" id="mbody"></div></div></div>';
+    host.innerHTML='<div class="ovl"><div class="modal"><div class="mh"><div><div class="eyebrow">'+esc(it.quadro||"")+' · '+esc(it.formato||"feed")+(it.origem?' · criado por '+esc(it.origem):'')+'</div><h3 class="h-md">'+esc(it.titulo||"")+'</h3></div><button class="x" data-close>×</button></div><div class="mb" id="mbody"></div></div></div>';
     var ovl=host.querySelector('.ovl'), close=function(){host.innerHTML="";};
     ovl.onclick=function(e){if(e.target===ovl)close();}; host.querySelectorAll("[data-close]").forEach(function(b){b.onclick=close;});
     var mb=$("#mbody");
