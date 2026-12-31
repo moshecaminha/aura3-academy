@@ -1,4 +1,4 @@
-/* aura3academy — lógica do site de vendas */
+/* aura3academy, lógica do site de vendas */
 (function(){
   "use strict";
   var C = window.AURA3_CONFIG;
@@ -159,7 +159,7 @@
     track("begin_checkout",{itens:cart.length,valor:totals().primeiro});
     var g=C.gateway||{}, hasLink=g.links&&Object.values(g.links).some(Boolean);
     var host=document.getElementById("modal-host");
-    var resumo=cart.map(function(i){return "• "+i.nome+(i.kind==="plano"?(" — "+BRL(i.implantacao)+" + "+BRL(i.mensal)+"/mês"):(" — "+BRL(i.valor)));}).join("\n");
+    var resumo=cart.map(function(i){return "• "+i.nome+(i.kind==="plano"?(", "+BRL(i.implantacao)+" + "+BRL(i.mensal)+"/mês"):(", "+BRL(i.valor)));}).join("\n");
     var body;
     if(g.provedor && hasLink){
       // Gateway configurado → leva ao link real de pagamento
@@ -172,7 +172,7 @@
       // Gateway ainda não configurado → honesto, segue pelo WhatsApp
       body='<div class="card pad-sm" style="white-space:pre-wrap;font-size:13.5px;margin-bottom:14px">'+resumo+
         '\n\nPrimeiro pagamento: '+BRL(totals().primeiro)+(totals().mensal?("\nDepois: "+BRL(totals().mensal)+"/mês"):"")+'</div>'+
-        '<div class="aviso" style="margin-bottom:14px"><b>Pagamento online ainda não está ligado.</b> Assim que o gateway (Pix/cartão/boleto) for configurado, o botão de pagar aparece aqui. Por enquanto, feche pelo WhatsApp — sem fingir aprovação.</div>'+
+        '<div class="aviso" style="margin-bottom:14px"><b>Pagamento online ainda não está ligado.</b> Assim que o gateway (Pix/cartão/boleto) for configurado, o botão de pagar aparece aqui. Por enquanto, feche pelo WhatsApp, sem fingir aprovação.</div>'+
         '<a class="btn primary block" id="wa-finalizar" href="'+waUrl("Quero contratar o aura3academy:\n"+resumo+"\n\nTotal do primeiro pagamento: "+BRL(totals().primeiro))+'" target="_blank" rel="noopener" data-close>Finalizar pelo WhatsApp</a>';
     }
     host.innerHTML='<div class="ovl" role="dialog" aria-modal="true"><div class="modal"><div class="mh"><div><div class="eyebrow">Checkout</div><h3 class="h-md">Revisar pedido</h3></div><button class="x" data-close>×</button></div><div class="mb">'+body+'</div></div></div>';
