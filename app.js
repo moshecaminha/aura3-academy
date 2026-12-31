@@ -406,10 +406,11 @@
       mb.innerHTML='<div id="artwrap" style="background:var(--surface);border-radius:14px;padding:12px;text-align:center"><div class="muted" style="font-size:13px;padding:30px">Compondo a arte…</div></div>'+
       '<div class="row" style="margin-top:10px;justify-content:center;gap:8px"><button class="btn ghost sm" id="genai">'+ic("zap")+' Gerar imagem com IA</button><span class="hint" id="aistat"></span></div>'+
       '<div class="field" style="margin-top:14px"><span>Legenda</span><textarea class="inp" id="leg">'+esc(st(it.legenda||""))+'</textarea></div>'+
-      '<div class="field"><span>Data de publicação</span><input class="inp" id="dp" type="datetime-local" value="'+toLocalInput(it.publicar_em)+'"></div>'+
+      '<div class="field"><span>Dia e horário da publicação</span><input class="inp" id="dp" type="datetime-local" value="'+toLocalInput(it.publicar_em)+'"></div>'+
       '<div id="pmsg"></div>'+
-      '<div class="row" style="margin-top:12px;justify-content:space-between"><button class="btn ghost sm" id="ajuste">Pedir ajuste</button><div class="row"><a class="btn ghost sm" id="baixar" download="post.png">Baixar</a><button class="btn ghost sm" id="salvar">Salvar</button><button class="btn primary sm" id="aprovar">Aprovar</button></div></div>'+
-      '<p class="hint" style="margin-top:8px">Aprovado = publica no modo assistido (e automático quando o Meta/TikTok liberar).</p>';
+      '<div class="row" style="margin-top:12px;justify-content:space-between;flex-wrap:wrap;gap:8px"><button class="btn ghost sm" id="ajuste">Pedir ajuste</button><div class="row" style="gap:8px"><a class="btn ghost sm" id="baixar" download="post.png">Baixar</a><button class="btn ghost sm" id="salvar">Salvar</button></div></div>'+
+      '<div class="card pad-sm" style="margin-top:12px;background:var(--surface)"><div class="eyebrow">Publicação</div><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn ghost sm" id="aprovar">'+ic("check")+' Aprovar</button><button class="btn ghost sm" id="agendar">'+ic("calendar")+' Agendar p/ o dia e hora acima</button><button class="btn primary sm" id="postar">'+ic("zap")+' Publicar agora</button></div>'+
+      '<p class="hint" style="margin-top:8px"><b>Aprovar</b>: libera a peça. <b>Agendar</b>: entra na fila para o dia e hora escolhidos. <b>Publicar agora</b>: prepara pra sair neste momento (hoje no modo assistido, baixando a arte e copiando a legenda; automático no Instagram/TikTok quando a conexão for liberada).</p></div>';
       var cv=await composeAd(it);
       var durl=cv.toDataURL("image/png");
       $("#artwrap").innerHTML='<img src="'+durl+'" style="max-width:320px;width:100%;border-radius:10px">';
@@ -441,6 +442,22 @@
       };
       $("#salvar").onclick=async function(){ await save(false); $("#pmsg").innerHTML='<div class="ok-msg">Salvo.</div>'; };
       $("#aprovar").onclick=async function(){ $("#aprovar").disabled=true; await save(true); close(); vDemandas($("#vbody")); };
+      $("#agendar").onclick=async function(){
+        var dt=fromLocalInput($("#dp").value);
+        if(!dt){ $("#pmsg").innerHTML='<div class="err-msg">Escolha o dia e o horário no campo acima para agendar.</div>'; return; }
+        $("#agendar").disabled=true;
+        await SB.from('ac_content').update({legenda:$("#leg").value, publicar_em:dt, status:'agendado', approved_at:new Date().toISOString(), arte_url:it.arte_url||null}).eq('id',it.id);
+        $("#pmsg").innerHTML='<div class="ok-msg">Agendado para '+esc(dataHora(dt))+'. Está na coluna Agendado/Publicado.</div>';
+        setTimeout(function(){ close(); vDemandas($("#vbody")); }, 1400);
+      };
+      $("#postar").onclick=async function(){
+        $("#postar").disabled=true; var now=new Date().toISOString();
+        await SB.from('ac_content').update({legenda:$("#leg").value, publicar_em:now, status:'publicado', approved_at:now, arte_url:it.arte_url||null}).eq('id',it.id);
+        try{ await navigator.clipboard.writeText($("#leg").value||''); }catch(_){ }
+        try{ var a=$("#baixar"); if(a) a.click(); }catch(_){ }
+        $("#pmsg").innerHTML='<div class="ok-msg">Pronto pra sair agora. Baixei a arte e copiei a legenda — é só colar no Instagram/TikTok. A publicação 100% automática entra assim que conectarmos o Meta/TikTok.</div>';
+        setTimeout(function(){ close(); vDemandas($("#vbody")); }, 2600);
+      };
       $("#ajuste").onclick=async function(){
         var fb=prompt("O que você quer ajustar nesta peça? O agente refaz na hora.\n\nEx: deixa a chamada mais forte · troca a foto por algo mais claro · escreve a legenda mais curta · tira o preço");
         if(fb===null)return; fb=(fb||"").trim(); if(!fb)return;
