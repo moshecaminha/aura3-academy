@@ -239,7 +239,7 @@
   }
 
   /* ---------- SHELL ---------- */
-  var NAV=[["comando","compass","Comando da agência"],["plano","flag","Plano do ano"],["demandas","board","Conteúdos & aprovação"],["agenda","calendar","Agenda"],["midia","palette","Fotos & catálogo"],["creditos","zap","Créditos"],["config","gear","Configurações"]];
+  var NAV=[["comando","compass","Comando da agência"],["agentes","bot","Agentes"],["plano","flag","Plano do ano"],["demandas","board","Conteúdos & aprovação"],["agenda","calendar","Agenda"],["midia","palette","Fotos & catálogo"],["creditos","zap","Créditos"],["config","gear","Configurações"]];
   function render(){
     var cota=(ST.plano&&ST.plano.creditos_mes)||1500, usados=ST.client.creditos_usados||0, pct=Math.min(100,Math.round(usados/cota*100));
     var extra=ST.client.creditos_extra||0, saldo=Math.max(cota-usados,0)+extra;
@@ -259,7 +259,7 @@
     if(tog&&side){tog.onclick=function(){side.classList.toggle("open");};$(".app-nav").onclick=function(e){if(e.target.closest("a"))side.classList.remove("open");};}
     window.onhashchange=function(){var v=(location.hash||"#comando").replace("#","");ST.view=(NAV.some(function(n){return n[0]===v;})?v:"comando");render();};
     var v=ST.view; $("#vtitle").textContent=(NAV.find(function(n){return n[0]===v;})||[])[2]||"";
-    ({comando:vComando,plano:vPlano,demandas:vDemandas,agenda:vAgenda,midia:vMidia,creditos:vCreditos,config:vConfig}[v])($("#vbody"));
+    ({comando:vComando,agentes:vAgentes,plano:vPlano,demandas:vDemandas,agenda:vAgenda,midia:vMidia,creditos:vCreditos,config:vConfig}[v])($("#vbody"));
   }
 
   function syncCreditMini(){
@@ -277,6 +277,43 @@
       '<h3 class="h-md" style="margin:8px 0 6px">Agora você está precisando reabastecer seus créditos, vamos lá?</h3>'+
       '<p class="muted" style="font-size:14px;max-width:54ch">Essa geração usa cerca de <b>'+(d&&d.custo||180)+' créditos</b> e o seu saldo é de <b>'+(d&&d.saldo||0)+'</b>. Escolha um pacote e já volta a gerar.</p>'+
       '<div class="row" style="margin-top:14px"><a class="btn primary" href="#creditos">Reabastecer créditos →</a></div></div>';
+  }
+
+  /* ---------- AGENTES (consulta de IA) ---------- */
+  async function vAgentes(el){
+    var AG=window.AURA3_AGENTS||[];
+    el.innerHTML='<div class="card" style="margin-bottom:16px"><div class="eyebrow">'+ic("bot")+' Time de agentes</div><h3 class="h-md" style="margin:6px 0 6px">Seus 15 agentes de IA</h3><p class="muted" style="font-size:14px;max-width:66ch">Cada agente cuida de uma parte da sua agência. Veja o que estão fazendo pela sua empresa e <b>peça algo a qualquer um deles</b>, é só clicar e conversar.</p></div><div class="grid g3" id="aggrid"><div class="muted" style="font-size:13px">Carregando…</div></div>';
+    var nPosts=0, temPlano=false;
+    try{ var c1=await SB.from('ac_content').select('id',{count:'exact',head:true}).eq('client_id',ST.client.id); nPosts=c1.count||0; var c2=await SB.from('ac_plan_month').select('id',{count:'exact',head:true}).eq('client_id',ST.client.id).not('ordem','is',null); temPlano=(c2.count||0)>0; }catch(e){}
+    function statusAgente(i){ var s=['Coordenou '+Math.max(1,Math.ceil(nPosts/4))+' semana(s) de conteúdo','Pronto para mapear seus concorrentes',temPlano?'Estruturou seu plano do ano':'Pronto para montar sua oferta','Escreveu '+nPosts+' legenda(s)','Pronto para roteirizar seus vídeos','Criou '+nPosts+' arte(s)','Pronto para editar seus vídeos','Pronto para montar sua página','Pronto para preparar seu tráfego','Pronto para atender seu WhatsApp','Pronto para organizar seu funil','Pronto para ler seus números','Revisando o que vai ao ar','Cuidando da LGPD e das regras','Acompanhando a sua conta']; if(i===0&&!nPosts) return 'Pronto para montar seu plano'; if(i===3&&!nPosts) return 'Pronto para escrever seus textos'; if(i===5&&!nPosts) return 'Pronto para criar suas artes'; return s[i]||'Ativo'; }
+    $("#aggrid").innerHTML=AG.map(function(a,i){ return '<button class="card pad-sm" data-ag="'+i+'" style="text-align:left;border:1px solid var(--line);cursor:pointer;display:block;width:100%"><div class="row" style="gap:10px;align-items:center"><span style="width:34px;height:34px;border-radius:10px;background:rgba(0,187,254,.12);color:var(--accent-ink);display:flex;align-items:center;justify-content:center;font-family:var(--fdisp);font-weight:800;font-size:14px">'+(i+1)+'</span><b style="font-family:var(--fdisp);font-size:15px;color:var(--accent-ink)">'+esc(a.nm)+'</b></div><div class="muted" style="font-size:12.5px;margin-top:8px;min-height:34px">'+esc(a.ds)+'</div><div style="font-size:12px;color:var(--ok);font-weight:600;margin-top:6px">'+ic("check")+' '+esc(statusAgente(i))+'</div><div class="hint" style="margin-top:6px">Conversar com o agente →</div></button>'; }).join("");
+    el.querySelectorAll("[data-ag]").forEach(function(b){ b.onclick=function(){ agentChat(+b.dataset.ag); }; });
+  }
+  function agentChat(i){
+    var a=(window.AURA3_AGENTS||[])[i]; if(!a) return;
+    var host=modalHost(); var hist=[];
+    host.innerHTML='<div class="ovl"><div class="modal" style="max-width:560px"><div class="mh"><div class="row" style="gap:10px;align-items:center"><span style="width:40px;height:40px;border-radius:11px;background:rgba(0,187,254,.14);color:var(--accent-ink);display:flex;align-items:center;justify-content:center;font-family:var(--fdisp);font-weight:800">'+(i+1)+'</span><div><div class="eyebrow">Agente '+(i+1)+' de 15</div><h3 class="h-md">'+esc(a.nm)+'</h3></div></div><button class="x" data-close>×</button></div><div class="mb">'+
+      '<p class="muted" style="font-size:13px;margin-bottom:10px">'+esc(a.ds)+'</p>'+
+      '<div id="ag-chat" style="max-height:320px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:4px 0"></div>'+
+      '<div id="ag-msg"></div>'+
+      '<div class="row" style="gap:8px;margin-top:10px"><input class="inp" id="ag-in" placeholder="Peça algo ao '+esc(a.nm)+'..." style="flex:1"><button class="btn primary sm" id="ag-send">Enviar</button></div>'+
+      '<p class="hint" style="margin-top:6px">Cada resposta usa ~10 créditos.</p>'+
+      '</div></div></div>';
+    var close=function(){host.innerHTML="";};
+    host.querySelector('.ovl').onclick=function(e){if(e.target===this)close();};
+    host.querySelectorAll('[data-close]').forEach(function(b){b.onclick=close;});
+    function bubble(role,txt){ var c=$("#ag-chat"); var d=document.createElement('div'); d.style.cssText='max-width:86%;padding:9px 12px;border-radius:12px;font-size:14px;line-height:1.45;white-space:pre-wrap;'+(role==='user'?'align-self:flex-end;background:var(--accent-ink);color:#fff':'align-self:flex-start;background:var(--bg);border:1px solid var(--line)'); d.textContent=txt; c.appendChild(d); c.scrollTop=c.scrollHeight; }
+    async function send(){ var inp=$("#ag-in"); var v=(inp.value||"").trim(); if(!v) return; inp.value=""; bubble('user',v); hist.push({role:'user',content:v}); var sb=$("#ag-send"); sb.disabled=true; var typing=document.createElement('div'); typing.textContent=a.nm+' está pensando...'; typing.style.cssText='align-self:flex-start;color:var(--muted);font-size:13px;padding:4px 8px'; $("#ag-chat").appendChild(typing); $("#ag-chat").scrollTop=$("#ag-chat").scrollHeight;
+      try{ var r=await SB.functions.invoke('ac-agent',{body:{agente:i, mensagem:v, historico:hist.slice(-8)}}); var d=r.data||{}; typing.remove();
+        if(d.reabastecer){ $("#ag-msg").innerHTML=reabastecerCard(d); sb.disabled=false; return; }
+        if(r.error||d.error) throw new Error((r.error&&r.error.message)||d.error);
+        bubble('agent', d.resposta||'(sem resposta)'); hist.push({role:'assistant',content:d.resposta||''}); syncCreditMini();
+      }catch(e){ try{typing.remove();}catch(_){ } bubble('agent','Tive um problema agora: '+(e.message||e)); }
+      sb.disabled=false; inp.focus();
+    }
+    $("#ag-send").onclick=send;
+    $("#ag-in").addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); send(); } });
+    bubble('agent','Oi! Sou o '+a.nm+'. '+a.missao+' Como posso ajudar a sua empresa?');
   }
 
   /* ---------- COMANDO ---------- */
